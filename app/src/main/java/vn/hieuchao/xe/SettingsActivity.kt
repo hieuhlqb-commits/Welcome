@@ -4,6 +4,9 @@ import android.os.Bundle
 import android.content.Intent
 import android.os.Build
 import android.provider.Settings
+import android.Manifest
+import android.content.pm.PackageManager
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.*
@@ -16,6 +19,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.graphics.Color
 
 class SettingsActivity : ComponentActivity() {
+    private val micPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted -> getSharedPreferences("hieu_chao_xe", MODE_PRIVATE).edit().putBoolean("mic_permission_granted", granted).apply() }
     private val prefs by lazy { getSharedPreferences("hieu_chao_xe", MODE_PRIVATE) }
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -24,6 +28,9 @@ class SettingsActivity : ComponentActivity() {
                 var volume by remember { mutableFloatStateOf(prefs.getFloat("volume", 1f)) }
                 var gps by remember { mutableFloatStateOf(prefs.getFloat("gps_threshold", 8f)) }
                 var accel by remember { mutableFloatStateOf(prefs.getFloat("accel_threshold", 1.8f)) }
+                var gpsEnabled by remember { mutableStateOf(prefs.getBoolean("gps_detection_enabled", true)) }
+                var accelEnabled by remember { mutableStateOf(prefs.getBoolean("accel_detection_enabled", true)) }
+                var micGranted by remember { mutableStateOf(checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) }
                 var size by remember { mutableFloatStateOf(prefs.getFloat("float_size", 1.25f)) }
                 var alpha by remember { mutableFloatStateOf(prefs.getFloat("float_alpha", 0.96f)) }
                 var color by remember { mutableIntStateOf(prefs.getInt("float_color", 0xF01D2938.toInt())) }
@@ -36,10 +43,16 @@ class SettingsActivity : ComponentActivity() {
                         Text("Âm lượng đọc: ${(volume * 100).toInt()}%")
                         Slider(value = volume, onValueChange = { volume = it; prefs.edit().putFloat("volume", it).apply() }, valueRange = 0.1f..1f)
                         Text("Nhận diện hành trình", style = MaterialTheme.typography.titleLarge)
+                        Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) { Column(Modifier.weight(1f)) { Text("Nhận diện bằng GPS"); Text("Tắt để giảm sử dụng GPS", style = MaterialTheme.typography.bodySmall) }; Switch(checked = gpsEnabled, onCheckedChange = { gpsEnabled = it; prefs.edit().putBoolean("gps_detection_enabled", it).apply(); sendDetectionRefresh() }) }
                         Text("Ngưỡng tốc độ GPS: ${gps.toInt()} km/h")
                         Slider(value = gps, onValueChange = { gps = it; prefs.edit().putFloat("gps_threshold", it).apply() }, valueRange = 3f..30f)
+                        Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) { Column(Modifier.weight(1f)) { Text("Nhận diện bằng gia tốc"); Text("Tắt để ngừng dùng cảm biến gia tốc", style = MaterialTheme.typography.bodySmall) }; Switch(checked = accelEnabled, onCheckedChange = { accelEnabled = it; prefs.edit().putBoolean("accel_detection_enabled", it).apply(); sendDetectionRefresh() }) }
                         Text("Ngưỡng gia tốc: ${"%.1f".format(accel)} m/s²")
                         Slider(value = accel, onValueChange = { accel = it; prefs.edit().putFloat("accel_threshold", it).apply() }, valueRange = 0.5f..5f)
+                        Text("Micro và nhận diện âm thanh", style = MaterialTheme.typography.titleLarge)
+                        Text(if (micGranted) "Đã cấp quyền micro trên thiết bị." else "Chưa cấp quyền micro.")
+                        OutlinedButton(onClick = { if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) micGranted = true else micPermission.launch(Manifest.permission.RECORD_AUDIO) }, modifier = Modifier.fillMaxWidth()) { Text(if (micGranted) "Kiểm tra quyền micro" else "Cấp quyền micro") }
+                        Text("Quyền micro chỉ là bước chuẩn bị. Bản hiện tại chưa có bộ thu mẫu, lưu mẫu và đối chiếu âm thanh; vì vậy chưa tự nhận diện tiếng đóng cửa hoặc tiếng cài dây. Không tự bật micro nền khi chưa có chức năng và sự đồng ý rõ ràng.", style = MaterialTheme.typography.bodySmall)
                         Text("Nút điều khiển nổi", style = MaterialTheme.typography.titleLarge)
                         Text("Biểu tượng")
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -64,6 +77,13 @@ class SettingsActivity : ComponentActivity() {
                         OutlinedButton(onClick = { finish() }, modifier = Modifier.fillMaxWidth()) { Text("Đóng cài đặt") }
                     }
             }
+        }
+    }
+
+    private fun sendDetectionRefresh() {
+        if (prefs.getBoolean("auto", false)) {
+            val intent = Intent(this, JourneyService::class.java).setAction(JourneyService.ACTION_REFRESH_DETECTION)
+            if (Build.VERSION.SDK_INT >= 26) startForegroundService(intent) else startService(intent)
         }
     }
 }
