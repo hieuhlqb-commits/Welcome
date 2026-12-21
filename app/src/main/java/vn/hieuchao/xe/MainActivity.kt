@@ -72,7 +72,9 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
     private fun speak(text: String) {
         if (!ttsReady) return
         applySpeechSettings()
-        tts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "hcx-" + System.currentTimeMillis())
+        val volume = prefs.getFloat("volume", 1f).coerceIn(0.1f, 1f)
+        val params = android.os.Bundle().apply { putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, volume) }
+        tts?.speak(text, TextToSpeech.QUEUE_FLUSH, params, "hcx-" + System.currentTimeMillis())
     }
 
     private fun loadAnnouncements(): MutableList<Announcement> {
@@ -88,7 +90,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
 
     private fun defaults() = mutableListOf(
         Announcement(1, "Chào khách", "Xin chào! Rất vui được phục vụ anh chị."),
-        Announcement(2, "Dây an toàn", "Anh chị vui lòng thắt dây an toàn trong suốt hành trình để đảm bảo an toàn ạ!"),
+        Announcement(2, "Thắt dây an toàn", "Anh chị vui lòng thắt dây an toàn trong suốt hành trình để bảo vệ bản thân và chấp hành đúng quy định giao thông ạ!"),
         Announcement(3, "Bắt đầu di chuyển", "Chúng ta bắt đầu di chuyển ạ! Nếu cần điều chỉnh nhiệt độ trong xe, anh chị cứ trao đổi với em nhé!"),
         Announcement(4, "Kiểm tra cửa", "Mời anh chị kiểm tra cửa xe đã đóng an toàn."),
         Announcement(5, "Giữ trật tự", "Mong anh chị giữ không gian thoải mái trên xe."),
