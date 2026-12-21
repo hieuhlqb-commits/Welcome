@@ -92,28 +92,28 @@ class FloatingControlService : Service() {
         header.addView(close)
         root.addView(header)
 
-        val announcements = mutableListOf<Pair<String, String>>()
+        val announcements = mutableListOf<Triple<String, String, String>>()
         val raw = prefs.getString("announcements", null)
         if (raw != null) try {
             val arr = JSONArray(raw)
             for (i in 0 until arr.length()) {
                 val obj = arr.getJSONObject(i)
-                if (obj.optBoolean("enabled", true)) announcements.add(obj.optString("title") to obj.optString("phrase"))
+                if (obj.optBoolean("enabled", true)) announcements.add(Triple(obj.optString("title"), obj.optString("phrase"), obj.optString("icon").ifBlank { iconFor(obj.optString("title")) }))
             }
         } catch (_: Exception) {}
         if (announcements.isEmpty()) {
             announcements.addAll(listOf(
-                "Chào khách" to "Xin chào! Rất vui được phục vụ anh chị.",
-                "Thắt dây" to "Anh chị vui lòng thắt dây an toàn trong suốt hành trình để bảo vệ bản thân và chấp hành đúng quy định giao thông ạ!",
-                "Bắt đầu" to "Chúng ta bắt đầu di chuyển ạ!",
-                "Kiểm tra cửa" to "Mời anh chị kiểm tra cửa xe đã đóng an toàn.",
-                "Giữ trật tự" to "Mong anh chị giữ không gian thoải mái trên xe.",
-                "Xe đang chạy" to "Xe đang di chuyển, vui lòng không mở cửa.",
-                "Sắp đến nơi" to "Chúng ta sắp tới nơi rồi ạ!",
-                "Hành lý" to "Anh chị nhớ kiểm tra hành lý trước khi xuống xe.",
-                "Xuống xe" to "Khi xuống xe, anh chị vui lòng xuống phía cửa bên phải và chú ý quan sát các phương tiện xung quanh để đảm bảo an toàn ạ!",
-                "Cảm ơn" to "Cảm ơn anh chị đã lựa chọn chuyến xe.",
-                "Tạm biệt" to "Chúc anh chị một ngày tốt lành!"
+                Triple("Chào khách", "Xin chào! Rất vui được phục vụ anh chị.", "👋"),
+                Triple("Thắt dây", "Anh chị vui lòng thắt dây an toàn trong suốt hành trình để bảo vệ bản thân và chấp hành đúng quy định giao thông ạ!", "🛡️"),
+                Triple("Bắt đầu", "Chúng ta bắt đầu di chuyển ạ!", "🚦"),
+                Triple("Kiểm tra cửa", "Mời anh chị kiểm tra cửa xe đã đóng an toàn.", "🚪"),
+                Triple("Giữ trật tự", "Mong anh chị giữ không gian thoải mái trên xe.", "🤫"),
+                Triple("Xe đang chạy", "Xe đang di chuyển, vui lòng không mở cửa.", "🚗"),
+                Triple("Sắp đến nơi", "Chúng ta sắp tới nơi rồi ạ!", "📍"),
+                Triple("Hành lý", "Anh chị nhớ kiểm tra hành lý trước khi xuống xe.", "🧳"),
+                Triple("Xuống xe", "Khi xuống xe, anh chị vui lòng xuống phía cửa bên phải và chú ý quan sát các phương tiện xung quanh để đảm bảo an toàn ạ!", "🚶"),
+                Triple("Cảm ơn", "Cảm ơn anh chị đã lựa chọn chuyến xe.", "💐"),
+                Triple("Tạm biệt", "Chúc anh chị một ngày tốt lành!", "🙋")
             ))
         }
 
@@ -139,27 +139,36 @@ class FloatingControlService : Service() {
                 else -> "🔔"
             }
         }
-        fun addCommand(row: LinearLayout, label: String, phrase: String, index: Int) {
+        fun addCommand(row: LinearLayout, label: String, phrase: String, icon: String, index: Int) {
             val palette = intArrayOf(0xFF245A83.toInt(), 0xFF365A79.toInt(), 0xFF42634F.toInt(), 0xFF66513A.toInt(), 0xFF5A456E.toInt())
-            val chip = TextView(this).apply {
-                text = iconFor(label) + "\n" + label
-                textSize = 13.5f * scale
+            val size = (54 * scale).toInt()
+            val button = TextView(this).apply {
+                text = icon
+                textSize = 27f * scale
                 setTextColor(Color.WHITE)
                 gravity = Gravity.CENTER
-                maxLines = 2
-                setPadding((13 * scale).toInt(), (6 * scale).toInt(), (13 * scale).toInt(), (6 * scale).toInt())
-                background = rounded(palette[index % palette.size], 14f)
+                contentDescription = label
+                background = GradientDrawable().apply {
+                    shape = GradientDrawable.OVAL
+                    setColor(palette[index % palette.size])
+                    setStroke((2 * scale).toInt().coerceAtLeast(2), 0xAAFFFFFF.toInt())
+                }
+                elevation = 5f * scale
                 setOnClickListener {
                     val i = Intent(this@FloatingControlService, JourneyService::class.java)
                         .setAction(JourneyService.ACTION_SPEAK).putExtra(JourneyService.EXTRA_TEXT, phrase)
                     if (Build.VERSION.SDK_INT >= 26) startForegroundService(i) else startService(i)
                 }
             }
-            row.addView(chip, LinearLayout.LayoutParams(-2, (62 * scale).toInt()).apply {
-                marginEnd = (7 * scale).toInt()
+            row.addView(button, LinearLayout.LayoutParams(size, size).apply {
+                marginStart = (4 * scale).toInt()
+                marginEnd = (4 * scale).toInt()
             })
         }
-        announcements.forEachIndexed { index, item -> addCommand(rows[index % 2], item.first, item.second, index) }
+        announcements.forEachIndexed { index, item ->
+            val rowIndex = if (index < 6) 0 else 1
+            addCommand(rows[rowIndex], item.first, item.second, item.third, index)
+        }
 
         val quick = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         fun quickButton(label: String, action: String, color: Int) {
@@ -177,9 +186,9 @@ class FloatingControlService : Service() {
         rows.forEach { row ->
             val scroller = HorizontalScrollView(this).apply {
                 isHorizontalScrollBarEnabled = false
-                addView(row, LinearLayout.LayoutParams(-2, (68 * scale).toInt()))
+                addView(row, LinearLayout.LayoutParams(-2, (62 * scale).toInt()))
             }
-            content.addView(scroller, LinearLayout.LayoutParams(-1, (71 * scale).toInt()))
+            content.addView(scroller, LinearLayout.LayoutParams(-1, (65 * scale).toInt()))
         }
         content.addView(quick, LinearLayout.LayoutParams(-1, (46 * scale).toInt()).apply { topMargin = (4 * scale).toInt() })
         root.addView(content)
