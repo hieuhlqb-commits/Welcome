@@ -1,6 +1,9 @@
 package vn.hieuchao.xe
 
 import android.os.Bundle
+import android.content.Intent
+import android.os.Build
+import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.*
@@ -43,7 +46,13 @@ class SettingsActivity : ComponentActivity() {
                             icons.forEachIndexed { i, label -> FilterChip(selected = icon == i, onClick = { icon = i; prefs.edit().putInt("float_icon", i).apply() }, label = { Text(label) }) }
                         }
                         Text("Kích thước: ${(size * 100).toInt()}%")
-                        Slider(value = size, onValueChange = { size = it; prefs.edit().putFloat("float_size", it).apply() }, valueRange = 0.85f..1.8f)
+                        Slider(value = size, onValueChange = { size = it }, valueRange = 0.85f..1.8f, onValueChangeFinished = {
+                            prefs.edit().putFloat("float_size", size).apply()
+                            if (prefs.getBoolean("floating", false) && Settings.canDrawOverlays(this@SettingsActivity)) {
+                                val refresh = Intent(this@SettingsActivity, FloatingControlService::class.java).setAction(FloatingControlService.ACTION_SHOW)
+                                if (Build.VERSION.SDK_INT >= 26) startForegroundService(refresh) else startService(refresh)
+                            }
+                        })
                         Text("Độ trong suốt: ${(alpha * 100).toInt()}%")
                         Slider(value = alpha, onValueChange = { alpha = it; prefs.edit().putFloat("float_alpha", it).apply() }, valueRange = 0.35f..1f)
                         Text("Màu nền")
