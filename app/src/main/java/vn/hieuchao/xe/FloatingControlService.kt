@@ -92,6 +92,23 @@ class FloatingControlService : Service() {
         header.addView(close)
         root.addView(header)
 
+        fun iconFor(label: String): String {
+            val t = label.lowercase(Locale.ROOT)
+            return when {
+                "chào" in t -> "👋"
+                "thắt dây" in t || "dây an toàn" in t -> "🛡️"
+                "bắt đầu" in t -> "🚦"
+                "cửa" in t -> "🚪"
+                "trật tự" in t -> "🤫"
+                "xe đang" in t -> "🚗"
+                "sắp đến" in t -> "📍"
+                "hành lý" in t -> "🧳"
+                "xuống xe" in t -> "🚶"
+                "cảm ơn" in t -> "💐"
+                "tạm biệt" in t -> "🙋"
+                else -> "🔔"
+            }
+        }
         val announcements = mutableListOf<Triple<String, String, String>>()
         val raw = prefs.getString("announcements", null)
         if (raw != null) try {
@@ -121,23 +138,6 @@ class FloatingControlService : Service() {
         rows.forEach { row ->
             row.orientation = LinearLayout.HORIZONTAL
             row.gravity = Gravity.CENTER_VERTICAL
-        }
-        fun iconFor(label: String): String {
-            val t = label.lowercase(Locale.ROOT)
-            return when {
-                "chào" in t -> "👋"
-                "thắt dây" in t || "dây an toàn" in t -> "🛡️"
-                "bắt đầu" in t -> "🚦"
-                "cửa" in t -> "🚪"
-                "trật tự" in t -> "🤫"
-                "xe đang" in t -> "🚗"
-                "sắp đến" in t -> "📍"
-                "hành lý" in t -> "🧳"
-                "xuống xe" in t -> "🚶"
-                "cảm ơn" in t -> "💐"
-                "tạm biệt" in t -> "🙋"
-                else -> "🔔"
-            }
         }
         fun addCommand(row: LinearLayout, label: String, phrase: String, icon: String, index: Int) {
             val palette = intArrayOf(0xFF245A83.toInt(), 0xFF365A79.toInt(), 0xFF42634F.toInt(), 0xFF66513A.toInt(), 0xFF5A456E.toInt())
