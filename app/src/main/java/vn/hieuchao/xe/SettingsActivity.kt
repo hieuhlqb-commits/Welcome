@@ -21,9 +21,9 @@ class SettingsActivity : ComponentActivity() {
                 var volume by remember { mutableFloatStateOf(prefs.getFloat("volume", 1f)) }
                 var gps by remember { mutableFloatStateOf(prefs.getFloat("gps_threshold", 8f)) }
                 var accel by remember { mutableFloatStateOf(prefs.getFloat("accel_threshold", 1.8f)) }
-                var size by remember { mutableFloatStateOf(prefs.getFloat("float_size", 1f)) }
-                var alpha by remember { mutableFloatStateOf(prefs.getFloat("float_alpha", 0.88f)) }
-                var color by remember { mutableIntStateOf(prefs.getInt("float_color", 0xDD202833.toInt())) }
+                var size by remember { mutableFloatStateOf(prefs.getFloat("float_size", 1.25f)) }
+                var alpha by remember { mutableFloatStateOf(prefs.getFloat("float_alpha", 0.96f)) }
+                var color by remember { mutableIntStateOf(prefs.getInt("float_color", 0xF01D2938.toInt())) }
                 var icon by remember { mutableIntStateOf(prefs.getInt("float_icon", 0)) }
                 val icons = listOf("▶ ■", "●", "🚗", "🎙")
                 val colors = listOf(0xDD202833.toInt(), 0xDD263D65.toInt(), 0xDD234B3A.toInt(), 0xDDB04A20.toInt())
@@ -43,7 +43,7 @@ class SettingsActivity : ComponentActivity() {
                             icons.forEachIndexed { i, label -> FilterChip(selected = icon == i, onClick = { icon = i; prefs.edit().putInt("float_icon", i).apply() }, label = { Text(label) }) }
                         }
                         Text("Kích thước: ${(size * 100).toInt()}%")
-                        Slider(value = size, onValueChange = { size = it; prefs.edit().putFloat("float_size", it).apply() }, valueRange = 0.65f..1.6f)
+                        Slider(value = size, onValueChange = { size = it; prefs.edit().putFloat("float_size", it).apply() }, valueRange = 0.85f..1.8f)
                         Text("Độ trong suốt: ${(alpha * 100).toInt()}%")
                         Slider(value = alpha, onValueChange = { alpha = it; prefs.edit().putFloat("float_alpha", it).apply() }, valueRange = 0.35f..1f)
                         Text("Màu nền")
