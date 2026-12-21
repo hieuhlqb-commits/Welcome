@@ -64,7 +64,8 @@ class JourneyService : Service(), LocationListener, TextToSpeech.OnInitListener 
     override fun onLocationChanged(location: Location) {
         if (!auto) return
         val speed = if (location.hasSpeed()) location.speed * 3.6f else 0f
-        if (speed >= 8f && !tripActive && System.currentTimeMillis() - lastStartSpeechAt > 120_000L) {
+        val threshold = getSharedPreferences("hieu_chao_xe", MODE_PRIVATE).getFloat("gps_threshold", 8f)
+        if (speed >= threshold && !tripActive && System.currentTimeMillis() - lastStartSpeechAt > 120_000L) {
             tripActive = true
             lastStartSpeechAt = System.currentTimeMillis()
             speak("Chúng ta bắt đầu di chuyển ạ!")
@@ -76,7 +77,13 @@ class JourneyService : Service(), LocationListener, TextToSpeech.OnInitListener 
         val now = System.currentTimeMillis()
         if (now - lastAnnouncementAt < 5000L) return
         lastAnnouncementAt = now
-        tts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "journey-" + now)
+        val prefs = getSharedPreferences("hieu_chao_xe", MODE_PRIVATE)
+        val engine = tts
+        engine?.setSpeechRate(prefs.getFloat("rate", 0.95f))
+        engine?.setPitch(prefs.getFloat("pitch", 1f))
+        val volume = prefs.getFloat("volume", 1f).coerceIn(0.1f, 1f)
+        val params = android.os.Bundle().apply { putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, volume) }
+        engine?.speak(text, TextToSpeech.QUEUE_FLUSH, params, "journey-" + now)
         updateNotification(if (tripActive) "Đang trong hành trình" else "Đang chờ điều khiển hành trình")
     }
 
