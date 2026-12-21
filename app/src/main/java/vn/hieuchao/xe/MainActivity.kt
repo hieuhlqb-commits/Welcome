@@ -16,6 +16,9 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.consume
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
@@ -25,9 +28,12 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.DragHandle
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.unit.IntOffset
+import kotlin.math.roundToInt
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import org.json.JSONArray
@@ -186,17 +192,17 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     OutlinedButton(enabled = voiceList.isNotEmpty(), onClick = {
                                         voiceIndex = (voiceIndex - 1 + voiceList.size) % voiceList.size
-                                        prefs.edit().putString("voice", voiceList[voiceIndex].name).apply(); applySpeechSettings()
+                                        prefs.edit().putString("voice", voiceList[voiceIndex].name).apply(); applySpeechSettings(); startService(Intent(this@MainActivity, JourneyService::class.java).setAction(JourneyService.ACTION_REFRESH_SPEECH))
                                     }) { Text("Giọng trước") }
                                     OutlinedButton(enabled = voiceList.isNotEmpty(), onClick = {
                                         voiceIndex = (voiceIndex + 1) % voiceList.size
-                                        prefs.edit().putString("voice", voiceList[voiceIndex].name).apply(); applySpeechSettings()
+                                        prefs.edit().putString("voice", voiceList[voiceIndex].name).apply(); applySpeechSettings(); startService(Intent(this@MainActivity, JourneyService::class.java).setAction(JourneyService.ACTION_REFRESH_SPEECH))
                                     }) { Text("Giọng tiếp") }
                                 }
                                 Text("Tốc độ: ${"%.2f".format(rate)}")
-                                Slider(value = rate, onValueChange = { rate = it }, valueRange = 0.65f..1.35f, onValueChangeFinished = { prefs.edit().putFloat("rate", rate).apply(); applySpeechSettings() })
+                                Slider(value = rate, onValueChange = { rate = it }, valueRange = 0.65f..1.35f, onValueChangeFinished = { prefs.edit().putFloat("rate", rate).apply(); applySpeechSettings(); startService(Intent(this@MainActivity, JourneyService::class.java).setAction(JourneyService.ACTION_REFRESH_SPEECH)) })
                                 Text("Cao độ: ${"%.2f".format(pitch)}")
-                                Slider(value = pitch, onValueChange = { pitch = it }, valueRange = 0.7f..1.4f, onValueChangeFinished = { prefs.edit().putFloat("pitch", pitch).apply(); applySpeechSettings() })
+                                Slider(value = pitch, onValueChange = { pitch = it }, valueRange = 0.7f..1.4f, onValueChangeFinished = { prefs.edit().putFloat("pitch", pitch).apply(); applySpeechSettings(); startService(Intent(this@MainActivity, JourneyService::class.java).setAction(JourneyService.ACTION_REFRESH_SPEECH)) })
                                 OutlinedButton(onClick = { speak("Xin chào! Đây là giọng đọc thử của HieuChaoXe.") }) { Icon(Icons.Default.PlayArrow, null); Text("Nghe thử") }
                             }
                         }
@@ -220,18 +226,66 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                                         saveAnnouncements(announcements)
                                     })
                                 }
-                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                                    TextButton(onClick = { speak(item.phrase) }) { Icon(Icons.Default.PlayArrow, null); Text("Đọc thử") }
-                                    TextButton(onClick = { title = item.title; phrase = item.phrase; chosenIcon = item.icon.ifBlank { defaultAnnouncementIcon(item.title) }; editing = item }) { Icon(Icons.Default.Edit, null); Text("Sửa") }
-                                    TextButton(enabled = announcements.indexOfFirst { it.id == item.id } > 0, onClick = {
-                                        val index = announcements.indexOfFirst { it.id == item.id }
-                                        if (index > 0) { val copy = announcements.toMutableList(); val v = copy.removeAt(index); copy.add(index - 1, v); announcements = copy; saveAnnouncements(copy) }
-                                    }) { Icon(Icons.Default.KeyboardArrowUp, "Lên") }
-                                    TextButton(enabled = announcements.indexOfFirst { it.id == item.id } < announcements.lastIndex, onClick = {
-                                        val index = announcements.indexOfFirst { it.id == item.id }
-                                        if (index in 0 until announcements.lastIndex) { val copy = announcements.toMutableList(); val v = copy.removeAt(index); copy.add(index + 1, v); announcements = copy; saveAnnouncements(copy) }
-                                    }) { Icon(Icons.Default.KeyboardArrowDown, "Xuống") }
-                                    TextButton(onClick = { announcements = announcements.filterNot { it.id == item.id }.toMutableList(); saveAnnouncements(announcements) }) { Icon(Icons.Default.Delete, null); Text("Xóa") }
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    TextButton(onClick = { speak(item.phrase) }, modifier = Modifier.weight(1f)) {
+                                        Icon(Icons.Default.PlayArrow, null); Text("Đọc", maxLines = 1)
+                                    }
+                                    TextButton(onClick = { title = item.title; phrase = item.phrase; chosenIcon = item.icon.ifBlank { defaultAnnouncementIcon(item.title) }; editing = item }, modifier = Modifier.weight(1f)) {
+                                        Icon(Icons.Default.Edit, null); Text("Sửa", maxLines = 1)
+                                    }
+                                    IconButton(
+                                        onClick = {
+                                            val index = announcements.indexOfFirst { it.id == item.id }
+                                            if (index > 0) { val copy = announcements.toMutableList(); val v = copy.removeAt(index); copy.add(index - 1, v); announcements = copy; saveAnnouncements(copy) }
+                                        },
+                                        enabled = announcements.indexOfFirst { it.id == item.id } > 0,
+                                        modifier = Modifier.size(36.dp)
+                                    ) { Icon(Icons.Default.KeyboardArrowUp, "Lên") }
+                                    IconButton(
+                                        onClick = {
+                                            val index = announcements.indexOfFirst { it.id == item.id }
+                                            if (index in 0 until announcements.lastIndex) { val copy = announcements.toMutableList(); val v = copy.removeAt(index); copy.add(index + 1, v); announcements = copy; saveAnnouncements(copy) }
+                                        },
+                                        enabled = announcements.indexOfFirst { it.id == item.id } < announcements.lastIndex,
+                                        modifier = Modifier.size(36.dp)
+                                    ) { Icon(Icons.Default.KeyboardArrowDown, "Xuống") }
+                                    IconButton(onClick = { announcements = announcements.filterNot { it.id == item.id }.toMutableList(); saveAnnouncements(announcements) }, modifier = Modifier.size(36.dp)) {
+                                        Icon(Icons.Default.Delete, "Xóa")
+                                    }
+                                }
+                                var dragDistance by remember(item.id) { mutableFloatStateOf(0f) }
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Icon(Icons.Default.DragHandle, "Giữ và kéo để đổi thứ tự", modifier = Modifier
+                                        .pointerInput(item.id, announcements) {
+                                            detectDragGesturesAfterLongPress(
+                                                onDrag = { change, amount ->
+                                                    change.consume()
+                                                    dragDistance += amount.y
+                                                    if (dragDistance > 42f || dragDistance < -42f) {
+                                                        val index = announcements.indexOfFirst { it.id == item.id }
+                                                        val target = (index + if (dragDistance > 0) 1 else -1).coerceIn(0, announcements.lastIndex)
+                                                        if (target != index) {
+                                                            val copy = announcements.toMutableList()
+                                                            val moved = copy.removeAt(index)
+                                                            copy.add(target, moved)
+                                                            announcements = copy
+                                                            saveAnnouncements(copy)
+                                                        }
+                                                        dragDistance = 0f
+                                                    }
+                                                },
+                                                onDragEnd = { dragDistance = 0f },
+                                                onDragCancel = { dragDistance = 0f }
+                                            )
+                                        })
+                                    Text("Giữ biểu tượng kéo để đổi vị trí", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
                             }
                         }
