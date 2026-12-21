@@ -170,31 +170,48 @@ class FloatingControlService : Service() {
         }
         announcements.forEachIndexed { index, item -> addCommand(item.first, item.second, item.third, index) }
 
-        val quick = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL }
+        // All actions share one narrow vertical rail: announcements first (saved order),
+        // then journey start/end and the GPS/MIC settings shortcuts.
         fun quickButton(symbol: String, description: String, action: String, color: Int, openSettings: Boolean = false) {
             val size = (48 * scale).toInt().coerceAtLeast(42)
             val v = TextView(this).apply {
-                text = symbol; contentDescription = description; textSize = 20f * scale; gravity = Gravity.CENTER; setTextColor(Color.WHITE)
-                background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(color); setStroke((1.5f * scale).toInt().coerceAtLeast(1), 0xAAFFFFFF.toInt()) }
+                text = symbol
+                contentDescription = description
+                textSize = if (symbol.length > 2) 11f * scale else 20f * scale
+                gravity = Gravity.CENTER
+                setTextColor(Color.WHITE)
+                includeFontPadding = false
+                background = GradientDrawable().apply {
+                    shape = GradientDrawable.OVAL
+                    setColor(color)
+                    setStroke((1.5f * scale).toInt().coerceAtLeast(1), 0xAAFFFFFF.toInt())
+                }
+                elevation = 5f * scale
                 setOnClickListener {
-                    if (openSettings) startActivity(Intent(this@FloatingControlService, SettingsActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-                    else sendJourney(action)
+                    if (openSettings) {
+                        startActivity(Intent(this@FloatingControlService, SettingsActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                    } else sendJourney(action)
                 }
             }
-            quick.addView(v, LinearLayout.LayoutParams(size, size).apply { topMargin = (3 * scale).toInt(); bottomMargin = (3 * scale).toInt() })
+            commandColumn.addView(v, LinearLayout.LayoutParams(size, size).apply {
+                topMargin = (3 * scale).toInt()
+                bottomMargin = (3 * scale).toInt()
+            })
         }
         quickButton("▶", "Bắt đầu hành trình", JourneyService.ACTION_START, 0xFF1769AA.toInt())
         quickButton("■", "Kết thúc hành trình", JourneyService.ACTION_END, 0xFF8A3C43.toInt())
         quickButton("GPS", "Mở cài đặt GPS và nhận diện", "", 0xFF315B83.toInt(), true)
         quickButton("MIC", "Mở cài đặt micro", "", 0xFF526044.toInt(), true)
-        val scroller = android.widget.ScrollView(this).apply { isVerticalScrollBarEnabled = false; addView(commandColumn, android.view.ViewGroup.LayoutParams(-1, -2)) }
+
+        val scroller = android.widget.ScrollView(this).apply {
+            isVerticalScrollBarEnabled = true
+            overScrollMode = View.OVER_SCROLL_IF_CONTENT_SCROLLS
+            addView(commandColumn, android.view.ViewGroup.LayoutParams(-1, -2))
+        }
         val iconSize = (48 * scale).toInt().coerceAtLeast(40)
-        val desiredScrollHeight = announcements.size * (iconSize + (6 * scale).toInt())
-        val maxScrollHeight = (360 * resources.displayMetrics.density).toInt()
-        val controlArea = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL }
-        controlArea.addView(scroller, LinearLayout.LayoutParams(0, desiredScrollHeight.coerceAtMost(maxScrollHeight), 1f))
-        controlArea.addView(quick, LinearLayout.LayoutParams((56 * scale).toInt(), -2).apply { marginStart = (5 * scale).toInt() })
-        root.addView(controlArea, LinearLayout.LayoutParams(-1, -2))
+        val desiredScrollHeight = commandColumn.childCount * (iconSize + (6 * scale).toInt())
+        val maxScrollHeight = (480 * resources.displayMetrics.density).toInt()
+        root.addView(scroller, LinearLayout.LayoutParams((iconSize + (8 * scale).toInt()), desiredScrollHeight.coerceAtMost(maxScrollHeight)))
         val type = if (Build.VERSION.SDK_INT >= 26) WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY else WindowManager.LayoutParams.TYPE_PHONE
         val lp = WindowManager.LayoutParams(WindowManager.LayoutParams.WRAP_CONTENT, WindowManager.LayoutParams.WRAP_CONTENT, type,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE, PixelFormat.TRANSLUCENT).apply {
