@@ -116,9 +116,6 @@ class FloatingControlService : Service() {
         rows.forEach { row ->
             row.orientation = LinearLayout.HORIZONTAL
             row.gravity = Gravity.CENTER_VERTICAL
-            root.addView(row, LinearLayout.LayoutParams(-1, (54 * scale).toInt()).apply {
-                topMargin = (3 * scale).toInt()
-            })
         }
         fun addCommand(row: LinearLayout, label: String, phrase: String) {
             val chip = TextView(this).apply {
@@ -153,18 +150,16 @@ class FloatingControlService : Service() {
         }
         quickButton("▶ BẮT ĐẦU", JourneyService.ACTION_START, 0xFF1769AA.toInt())
         quickButton("■ KẾT THÚC", JourneyService.ACTION_END, 0xFF8A3C43.toInt())
-        root.addView(quick, LinearLayout.LayoutParams(-1, (46 * scale).toInt()).apply { topMargin = (4 * scale).toInt() })
-
-        val scroll = HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false }
         val content = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         rows.forEach { row ->
-            val scroller = HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false; addView(row) }
-            content.addView(scroller)
+            val scroller = HorizontalScrollView(this).apply {
+                isHorizontalScrollBarEnabled = false
+                addView(row, LinearLayout.LayoutParams(-2, (54 * scale).toInt()))
+            }
+            content.addView(scroller, LinearLayout.LayoutParams(-1, (57 * scale).toInt()))
         }
-        // Replace the row views with horizontally scrollable command lanes.
-        root.removeViews(1, 2)
-        content.addView(quick)
-        root.addView(content, 1)
+        content.addView(quick, LinearLayout.LayoutParams(-1, (46 * scale).toInt()).apply { topMargin = (4 * scale).toInt() })
+        root.addView(content)
 
         val type = if (Build.VERSION.SDK_INT >= 26) WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY else WindowManager.LayoutParams.TYPE_PHONE
         val lp = WindowManager.LayoutParams(WindowManager.LayoutParams.WRAP_CONTENT, WindowManager.LayoutParams.WRAP_CONTENT, type,
