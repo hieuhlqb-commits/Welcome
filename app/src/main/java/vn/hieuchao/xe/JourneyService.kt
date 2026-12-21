@@ -58,8 +58,9 @@ class JourneyService : Service(), LocationListener, TextToSpeech.OnInitListener,
                 }
                 tripActive = false
             }
-            ACTION_ENABLE_AUTO -> { auto = true; beginLocation(); sensorManager.getDefaultSensor(Sensor.TYPE_LINEAR_ACCELERATION)?.let { sensorManager.registerListener(this, it, SensorManager.SENSOR_DELAY_NORMAL) } }
-            ACTION_DISABLE_AUTO -> { auto = false; sensorManager.unregisterListener(this) }
+            ACTION_ENABLE_AUTO -> { auto = true; val p = getSharedPreferences("hieu_chao_xe", MODE_PRIVATE); if (p.getBoolean("gps_detection_enabled", true)) beginLocation(); if (p.getBoolean("accel_detection_enabled", true)) sensorManager.getDefaultSensor(Sensor.TYPE_LINEAR_ACCELERATION)?.let { sensorManager.registerListener(this, it, SensorManager.SENSOR_DELAY_NORMAL) } }
+            ACTION_DISABLE_AUTO -> { auto = false; try { locationManager.removeUpdates(this) } catch (_: Exception) {}; sensorManager.unregisterListener(this) }
+            ACTION_REFRESH_DETECTION -> { if (auto) { try { locationManager.removeUpdates(this) } catch (_: Exception) {}; sensorManager.unregisterListener(this); val p = getSharedPreferences("hieu_chao_xe", MODE_PRIVATE); if (p.getBoolean("gps_detection_enabled", true)) beginLocation(); if (p.getBoolean("accel_detection_enabled", true)) sensorManager.getDefaultSensor(Sensor.TYPE_LINEAR_ACCELERATION)?.let { sensorManager.registerListener(this, it, SensorManager.SENSOR_DELAY_NORMAL) } } }
             ACTION_SPEAK -> intent.getStringExtra(EXTRA_TEXT)?.takeIf { it.isNotBlank() }?.let { speak(it) }
             ACTION_REFRESH_SPEECH -> tts?.let { if (ttsReady) applySpeechSettings(it) }
         }
@@ -70,8 +71,8 @@ class JourneyService : Service(), LocationListener, TextToSpeech.OnInitListener,
         try {
             if (checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION) == android.content.pm.PackageManager.PERMISSION_GRANTED ||
                 checkSelfPermission(android.Manifest.permission.ACCESS_COARSE_LOCATION) == android.content.pm.PackageManager.PERMISSION_GRANTED) {
-                locationManager.requestLocationUpdates(LocationManager.GPS_PROVIDER, 3000L, 10f, this)
-                locationManager.requestLocationUpdates(LocationManager.NETWORK_PROVIDER, 5000L, 20f, this)
+                locationManager.requestLocationUpdates(LocationManager.GPS_PROVIDER, 5000L, 15f, this)
+                locationManager.requestLocationUpdates(LocationManager.NETWORK_PROVIDER, 10000L, 30f, this)
             }
         } catch (_: SecurityException) { }
     }
@@ -80,8 +81,9 @@ class JourneyService : Service(), LocationListener, TextToSpeech.OnInitListener,
         if (!auto) return
         val speed = if (location.hasSpeed()) location.speed * 3.6f else 0f
         val prefs = getSharedPreferences("hieu_chao_xe", MODE_PRIVATE)
+        if (!prefs.getBoolean("gps_detection_enabled", true)) return
         val threshold = prefs.getFloat("gps_threshold", 8f)
-        val accelConfirmed = speed >= 3f && System.currentTimeMillis() - lastAccelAt < 5000L
+        val accelConfirmed = prefs.getBoolean("accel_detection_enabled", true) && speed >= 3f && System.currentTimeMillis() - lastAccelAt < 5000L
         if ((speed >= threshold || accelConfirmed) && !tripActive && System.currentTimeMillis() - lastStartSpeechAt > 120_000L) {
             tripActive = true
             lastStartSpeechAt = System.currentTimeMillis()
@@ -138,7 +140,7 @@ class JourneyService : Service(), LocationListener, TextToSpeech.OnInitListener,
         getSystemService(NotificationManager::class.java).notify(7, notification(message))
     }
     override fun onSensorChanged(event: SensorEvent?) {
-        if (!auto || event == null || event.values.size < 3) return
+        if (!auto || !getSharedPreferences("hieu_chao_xe", MODE_PRIVATE).getBoolean("accel_detection_enabled", true) || event == null || event.values.size < 3) return
         val magnitude = kotlin.math.sqrt(event.values[0] * event.values[0] + event.values[1] * event.values[1] + event.values[2] * event.values[2])
         val threshold = getSharedPreferences("hieu_chao_xe", MODE_PRIVATE).getFloat("accel_threshold", 1.8f)
         if (magnitude >= threshold) lastAccelAt = System.currentTimeMillis()
