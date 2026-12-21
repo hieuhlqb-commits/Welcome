@@ -257,21 +257,23 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                                     }
                                 }
                                 var dragDistance by remember(item.id) { mutableFloatStateOf(0f) }
+                                val currentAnnouncements by rememberUpdatedState(announcements)
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Icon(Icons.Default.DragHandle, "Giữ và kéo để đổi thứ tự", modifier = Modifier
-                                        .pointerInput(item.id, announcements) {
+                                        .pointerInput(item.id) {
                                             detectDragGesturesAfterLongPress(
                                                 onDrag = { change, amount ->
                                                     change.consume()
                                                     dragDistance += amount.y
                                                     if (dragDistance > 42f || dragDistance < -42f) {
-                                                        val index = announcements.indexOfFirst { it.id == item.id }
-                                                        val target = (index + if (dragDistance > 0) 1 else -1).coerceIn(0, announcements.lastIndex)
-                                                        if (target != index) {
-                                                            val copy = announcements.toMutableList()
+                                                        val latest = currentAnnouncements
+                                                        val index = latest.indexOfFirst { it.id == item.id }
+                                                        val target = (index + if (dragDistance > 0) 1 else -1).coerceIn(0, latest.lastIndex)
+                                                        if (index >= 0 && target != index) {
+                                                            val copy = latest.toMutableList()
                                                             val moved = copy.removeAt(index)
                                                             copy.add(target, moved)
                                                             announcements = copy
