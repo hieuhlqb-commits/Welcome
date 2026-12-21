@@ -1,0 +1,238 @@
+package vn.hieuchao.xe
+
+import android.Manifest
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.os.Build
+import android.os.Bundle
+import android.provider.Settings
+import android.speech.tts.TextToSpeech
+import android.speech.tts.Voice
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Mic
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import org.json.JSONArray
+import org.json.JSONObject
+import java.util.Locale
+
+data class Announcement(val id: Long, val title: String, val phrase: String, val enabled: Boolean = true)
+
+class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
+    private var tts: TextToSpeech? = null
+    private var ttsReady = false
+    private var voiceList: List<Voice> = emptyList()
+    private val prefs by lazy { getSharedPreferences("hieu_chao_xe", Context.MODE_PRIVATE) }
+    private val permissionLauncher = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        tts = TextToSpeech(this, this)
+        permissionLauncher.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION).let {
+            if (Build.VERSION.SDK_INT >= 33) it + Manifest.permission.POST_NOTIFICATIONS else it
+        })
+        setContent { HieuChaoXeScreen() }
+    }
+
+    override fun onInit(status: Int) {
+        ttsReady = status == TextToSpeech.SUCCESS
+        if (ttsReady) {
+            tts?.language = Locale("vi", "VN")
+            voiceList = tts?.voices?.filter { it.locale.language == "vi" }?.sortedBy { it.name } ?: emptyList()
+            applySpeechSettings()
+        }
+    }
+
+    private fun applySpeechSettings() {
+        val engine = tts ?: return
+        engine.setSpeechRate(prefs.getFloat("rate", 0.95f))
+        engine.setPitch(prefs.getFloat("pitch", 1.0f))
+        val name = prefs.getString("voice", null)
+        voiceList.firstOrNull { it.name == name }?.let { engine.voice = it }
+    }
+
+    private fun speak(text: String) {
+        if (!ttsReady) return
+        applySpeechSettings()
+        tts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "hcx-" + System.currentTimeMillis())
+    }
+
+    private fun loadAnnouncements(): MutableList<Announcement> {
+        val raw = prefs.getString("announcements", null)
+        if (raw != null) return try {
+            val arr = JSONArray(raw)
+            MutableList(arr.length()) { i -> arr.getJSONObject(i).let {
+                Announcement(it.getLong("id"), it.getString("title"), it.getString("phrase"), it.optBoolean("enabled", true))
+            } }
+        } catch (_: Exception) { defaults() }
+        return defaults()
+    }
+
+    private fun defaults() = mutableListOf(
+        Announcement(1, "Chào khách", "Xin chào! Rất vui được phục vụ anh chị."),
+        Announcement(2, "Dây an toàn", "Anh chị vui lòng thắt dây an toàn trong suốt hành trình để đảm bảo an toàn ạ!"),
+        Announcement(3, "Bắt đầu di chuyển", "Chúng ta bắt đầu di chuyển ạ! Nếu cần điều chỉnh nhiệt độ trong xe, anh chị cứ trao đổi với em nhé!"),
+        Announcement(4, "Kiểm tra cửa", "Mời anh chị kiểm tra cửa xe đã đóng an toàn."),
+        Announcement(5, "Giữ trật tự", "Mong anh chị giữ không gian thoải mái trên xe."),
+        Announcement(6, "Xe đang chạy", "Xe đang di chuyển, vui lòng không mở cửa."),
+        Announcement(7, "Sắp đến nơi", "Chúng ta sắp tới nơi rồi ạ!"),
+        Announcement(8, "Kiểm tra hành lý", "Anh chị nhớ kiểm tra hành lý trước khi xuống xe."),
+        Announcement(9, "Xuống xe an toàn", "Khi xuống xe, anh chị vui lòng xuống phía cửa bên phải và chú ý quan sát các phương tiện xung quanh để đảm bảo an toàn ạ!"),
+        Announcement(10, "Cảm ơn", "Cảm ơn anh chị đã lựa chọn chuyến xe."),
+        Announcement(11, "Tạm biệt", "Chúc anh chị một ngày tốt lành!")
+    )
+
+    private fun saveAnnouncements(list: List<Announcement>) {
+        val arr = JSONArray()
+        list.forEach { arr.put(JSONObject().put("id", it.id).put("title", it.title).put("phrase", it.phrase).put("enabled", it.enabled)) }
+        prefs.edit().putString("announcements", arr.toString()).apply()
+    }
+
+    @Composable
+    private fun HieuChaoXeScreen() {
+        var announcements by remember { mutableStateOf(loadAnnouncements()) }
+        var editing by remember { mutableStateOf<Announcement?>(null) }
+        var adding by remember { mutableStateOf(false) }
+        var title by remember { mutableStateOf("") }
+        var phrase by remember { mutableStateOf("") }
+        var rate by remember { mutableFloatStateOf(prefs.getFloat("rate", 0.95f)) }
+        var pitch by remember { mutableFloatStateOf(prefs.getFloat("pitch", 1f)) }
+        var auto by remember { mutableStateOf(prefs.getBoolean("auto", false)) }
+        var floating by remember { mutableStateOf(prefs.getBoolean("floating", false)) }
+        var voiceIndex by remember { mutableIntStateOf(0) }
+        val selectedVoice = voiceList.firstOrNull { it.name == prefs.getString("voice", null) }
+        LaunchedEffect(voiceList) { voiceIndex = voiceList.indexOf(selectedVoice).coerceAtLeast(0) }
+
+        MaterialTheme(colorScheme = darkColorScheme(primary = androidx.compose.ui.graphics.Color(0xFF80B7FF))) {
+            Scaffold { padding ->
+                LazyColumn(Modifier.fillMaxSize().padding(padding).padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    item {
+                        Spacer(Modifier.height(12.dp))
+                        Text("HieuChaoXe", style = MaterialTheme.typography.headlineMedium)
+                        Text("Trợ lý thông báo trên xe", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    item {
+                        Card(shape = RoundedCornerShape(18.dp)) {
+                            Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Text("Điều khiển hành trình", style = MaterialTheme.typography.titleLarge)
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Button(onClick = { startService(JourneyService.ACTION_START) }, modifier = Modifier.weight(1f)) { Text("Bắt đầu") }
+                                    OutlinedButton(onClick = { startService(JourneyService.ACTION_END) }, modifier = Modifier.weight(1f)) { Text("Kết thúc") }
+                                }
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Column(Modifier.weight(1f)) { Text("Tự động nhận biết xe chạy"); Text("Dựa trên tốc độ GPS", style = MaterialTheme.typography.bodySmall) }
+                                    Switch(checked = auto, onCheckedChange = {
+                                        auto = it; prefs.edit().putBoolean("auto", it).apply()
+                                        if (it) startService(JourneyService.ACTION_ENABLE_AUTO) else startService(JourneyService.ACTION_DISABLE_AUTO)
+                                    })
+                                }
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Column(Modifier.weight(1f)) { Text("Nút điều khiển nổi"); Text("Hiển thị trên ứng dụng khác", style = MaterialTheme.typography.bodySmall) }
+                                    Switch(checked = floating, onCheckedChange = {
+                                        floating = it; prefs.edit().putBoolean("floating", it).apply()
+                                        if (it && !Settings.canDrawOverlays(this@MainActivity)) {
+                                            startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
+                                        } else if (it) startService(FloatingControlService.ACTION_SHOW) else stopService(Intent(this@MainActivity, FloatingControlService::class.java))
+                                    })
+                                }
+                            }
+                        }
+                    }
+                    item {
+                        Card(shape = RoundedCornerShape(18.dp)) {
+                            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text("Giọng đọc", style = MaterialTheme.typography.titleLarge)
+                                Text(if (voiceList.isEmpty()) "Đang tải giọng tiếng Việt hoặc thiết bị chưa cài giọng phù hợp." else "Giọng: ${voiceList.getOrNull(voiceIndex)?.name ?: "Mặc định"}")
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    OutlinedButton(enabled = voiceList.isNotEmpty(), onClick = {
+                                        voiceIndex = (voiceIndex - 1 + voiceList.size) % voiceList.size
+                                        prefs.edit().putString("voice", voiceList[voiceIndex].name).apply(); applySpeechSettings()
+                                    }) { Text("Giọng trước") }
+                                    OutlinedButton(enabled = voiceList.isNotEmpty(), onClick = {
+                                        voiceIndex = (voiceIndex + 1) % voiceList.size
+                                        prefs.edit().putString("voice", voiceList[voiceIndex].name).apply(); applySpeechSettings()
+                                    }) { Text("Giọng tiếp") }
+                                }
+                                Text("Tốc độ: ${"%.2f".format(rate)}")
+                                Slider(value = rate, onValueChange = { rate = it }, valueRange = 0.65f..1.35f, onValueChangeFinished = { prefs.edit().putFloat("rate", rate).apply(); applySpeechSettings() })
+                                Text("Cao độ: ${"%.2f".format(pitch)}")
+                                Slider(value = pitch, onValueChange = { pitch = it }, valueRange = 0.7f..1.4f, onValueChangeFinished = { prefs.edit().putFloat("pitch", pitch).apply(); applySpeechSettings() })
+                                OutlinedButton(onClick = { speak("Xin chào! Đây là giọng đọc thử của HieuChaoXe.") }) { Icon(Icons.Default.PlayArrow, null); Text("Nghe thử") }
+                            }
+                        }
+                    }
+                    item {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text("Nội dung thông báo", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
+                            FilledTonalIconButton(onClick = { title = ""; phrase = ""; adding = true }) { Icon(Icons.Default.Add, "Thêm") }
+                        }
+                    }
+                    items(announcements, key = { it.id }) { item ->
+                        Card(shape = RoundedCornerShape(14.dp)) {
+                            Column(Modifier.padding(12.dp)) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Column(Modifier.weight(1f)) {
+                                        Text(item.title, style = MaterialTheme.typography.titleMedium)
+                                        Text(item.phrase, style = MaterialTheme.typography.bodyMedium)
+                                    }
+                                    Switch(checked = item.enabled, onCheckedChange = { value ->
+                                        announcements = announcements.map { if (it.id == item.id) it.copy(enabled = value) else it }.toMutableList()
+                                        saveAnnouncements(announcements)
+                                    })
+                                }
+                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    TextButton(onClick = { speak(item.phrase) }) { Icon(Icons.Default.PlayArrow, null); Text("Đọc thử") }
+                                    TextButton(onClick = { title = item.title; phrase = item.phrase; editing = item }) { Icon(Icons.Default.Edit, null); Text("Sửa") }
+                                    TextButton(onClick = { announcements = announcements.filterNot { it.id == item.id }.toMutableList(); saveAnnouncements(announcements) }) { Icon(Icons.Default.Delete, null); Text("Xóa") }
+                                }
+                            }
+                        }
+                    }
+                    item { Spacer(Modifier.height(24.dp)) }
+                }
+            }
+        }
+        if (adding || editing != null) {
+            AlertDialog(onDismissRequest = { adding = false; editing = null }, title = { Text(if (adding) "Thêm thông báo" else "Sửa thông báo") },
+                text = { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(value = title, onValueChange = { title = it }, label = { Text("Tên tình huống") })
+                    OutlinedTextField(value = phrase, onValueChange = { phrase = it }, label = { Text("Nội dung đọc") }, minLines = 3)
+                } },
+                confirmButton = { TextButton(onClick = {
+                    if (title.isNotBlank() && phrase.isNotBlank()) {
+                        val old = editing
+                        announcements = if (old == null) (announcements + Announcement(System.currentTimeMillis(), title.trim(), phrase.trim())).toMutableList()
+                        else announcements.map { if (it.id == old.id) it.copy(title = title.trim(), phrase = phrase.trim()) else it }.toMutableList()
+                        saveAnnouncements(announcements)
+                    }
+                    adding = false; editing = null
+                }) { Text("Lưu") } },
+                dismissButton = { TextButton(onClick = { adding = false; editing = null }) { Text("Hủy") } })
+        }
+    }
+
+    private fun startService(action: String) {
+        val intent = Intent(this, JourneyService::class.java).setAction(action)
+        if (Build.VERSION.SDK_INT >= 26) startForegroundService(intent) else startService(intent)
+    }
+
+    override fun onDestroy() {
+        tts?.stop(); tts?.shutdown(); super.onDestroy()
+    }
+}
