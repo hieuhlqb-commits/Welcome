@@ -134,20 +134,19 @@ class FloatingControlService : Service() {
             ))
         }
 
-        val rows = listOf(LinearLayout(this), LinearLayout(this))
-        rows.forEach { row ->
-            row.orientation = LinearLayout.HORIZONTAL
-            row.gravity = Gravity.CENTER_VERTICAL
+        // One vertical command column. Preserve the order stored in app settings.
+        val commandColumn = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
         }
-        fun addCommand(row: LinearLayout, label: String, phrase: String, icon: String, index: Int) {
+        fun addCommand(label: String, phrase: String, icon: String, index: Int) {
             val palette = intArrayOf(0xFF245A83.toInt(), 0xFF365A79.toInt(), 0xFF42634F.toInt(), 0xFF66513A.toInt(), 0xFF5A456E.toInt())
-            val size = (58 * scale).toInt()
+            val size = (48 * scale).toInt().coerceAtLeast(40)
             val button = TextView(this).apply {
                 text = icon
                 textSize = 20f * scale
                 includeFontPadding = false
                 maxLines = 1
-                setPadding((5 * scale).toInt(), (5 * scale).toInt(), (5 * scale).toInt(), (5 * scale).toInt())
                 setTextColor(Color.WHITE)
                 gravity = Gravity.CENTER
                 contentDescription = label
@@ -163,38 +162,48 @@ class FloatingControlService : Service() {
                     if (Build.VERSION.SDK_INT >= 26) startForegroundService(i) else startService(i)
                 }
             }
-            row.addView(button, LinearLayout.LayoutParams(size, size).apply {
-                marginStart = (4 * scale).toInt()
-                marginEnd = (4 * scale).toInt()
+            commandColumn.addView(button, LinearLayout.LayoutParams(size, size).apply {
+                topMargin = (3 * scale).toInt()
+                bottomMargin = (3 * scale).toInt()
             })
         }
-        announcements.forEachIndexed { index, item ->
-            val rowIndex = if (index < 5) 0 else 1
-            addCommand(rows[rowIndex], item.first, item.second, item.third, index)
-        }
+        announcements.forEachIndexed { index, item -> addCommand(item.first, item.second, item.third, index) }
 
-        val quick = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-        fun quickButton(label: String, action: String, color: Int) {
+        val quick = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+        }
+        fun quickButton(symbol: String, description: String, action: String, color: Int) {
+            val size = (42 * scale).toInt().coerceAtLeast(36)
             val v = TextView(this).apply {
-                text = label; textSize = 12f * scale; gravity = Gravity.CENTER
-                setTextColor(Color.WHITE); background = rounded(color, 10f)
-                setPadding((12 * scale).toInt(), (5 * scale).toInt(), (12 * scale).toInt(), (5 * scale).toInt())
+                text = symbol
+                contentDescription = description
+                textSize = 19f * scale
+                gravity = Gravity.CENTER
+                setTextColor(Color.WHITE)
+                background = GradientDrawable().apply {
+                    shape = GradientDrawable.OVAL
+                    setColor(color)
+                    setStroke((1.5f * scale).toInt().coerceAtLeast(1), 0xAAFFFFFF.toInt())
+                }
                 setOnClickListener { sendJourney(action) }
             }
-            quick.addView(v, LinearLayout.LayoutParams(0, (42 * scale).toInt(), 1f).apply { marginEnd = (5 * scale).toInt() })
+            quick.addView(v, LinearLayout.LayoutParams(size, size).apply {
+                marginStart = (5 * scale).toInt()
+                marginEnd = (5 * scale).toInt()
+            })
         }
-        quickButton("▶ BẮT ĐẦU", JourneyService.ACTION_START, 0xFF1769AA.toInt())
-        quickButton("■ KẾT THÚC", JourneyService.ACTION_END, 0xFF8A3C43.toInt())
-        val content = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        rows.forEach { row ->
-            val scroller = HorizontalScrollView(this).apply {
-                isHorizontalScrollBarEnabled = false
-                addView(row, LinearLayout.LayoutParams(-2, (62 * scale).toInt()))
-            }
-            content.addView(scroller, LinearLayout.LayoutParams(-1, (65 * scale).toInt()))
+        quickButton("▶", "Bắt đầu hành trình", JourneyService.ACTION_START, 0xFF1769AA.toInt())
+        quickButton("■", "Kết thúc hành trình", JourneyService.ACTION_END, 0xFF8A3C43.toInt())
+
+        val scroller = android.widget.ScrollView(this).apply {
+            isVerticalScrollBarEnabled = false
+            addView(commandColumn, android.widget.ScrollView.LayoutParams(-1, -2))
         }
-        content.addView(quick, LinearLayout.LayoutParams(-1, (46 * scale).toInt()).apply { topMargin = (4 * scale).toInt() })
-        root.addView(content)
+        root.addView(scroller, LinearLayout.LayoutParams(-1, (250 * scale).toInt().coerceAtMost(440)))
+        root.addView(quick, LinearLayout.LayoutParams(-1, (48 * scale).toInt()).apply {
+            topMargin = (4 * scale).toInt()
+        })
 
         val type = if (Build.VERSION.SDK_INT >= 26) WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY else WindowManager.LayoutParams.TYPE_PHONE
         val lp = WindowManager.LayoutParams(WindowManager.LayoutParams.WRAP_CONTENT, WindowManager.LayoutParams.WRAP_CONTENT, type,
