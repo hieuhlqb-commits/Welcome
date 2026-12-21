@@ -29,6 +29,8 @@ class JourneyService : Service(), LocationListener, TextToSpeech.OnInitListener,
     }
     private lateinit var locationManager: LocationManager
     private var tts: TextToSpeech? = null
+    private var ttsReady = false
+    private var pendingSpeech: String? = null
     private var auto = false
     private var tripActive = false
     private var lastAnnouncementAt = 0L
@@ -91,15 +93,35 @@ class JourneyService : Service(), LocationListener, TextToSpeech.OnInitListener,
         lastAnnouncementAt = now
         val prefs = getSharedPreferences("hieu_chao_xe", MODE_PRIVATE)
         val engine = tts
-        engine?.setSpeechRate(prefs.getFloat("rate", 0.95f))
-        engine?.setPitch(prefs.getFloat("pitch", 1f))
+        if (!ttsReady || engine == null) {
+            pendingSpeech = text
+            updateNotification("Đang khởi tạo giọng đọc…")
+            return
+        }
+        applySpeechSettings(engine)
         val volume = prefs.getFloat("volume", 1f).coerceIn(0.1f, 1f)
         val params = android.os.Bundle().apply { putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, volume) }
-        engine?.speak(text, TextToSpeech.QUEUE_FLUSH, params, "journey-" + now)
+        engine.speak(text, TextToSpeech.QUEUE_FLUSH, params, "journey-" + now)
         updateNotification(if (tripActive) "Đang trong hành trình" else "Đang chờ điều khiển hành trình")
     }
 
-    override fun onInit(status: Int) { if (status == TextToSpeech.SUCCESS) tts?.language = Locale("vi", "VN") }
+    private fun applySpeechSettings(engine: TextToSpeech) {
+        val prefs = getSharedPreferences("hieu_chao_xe", MODE_PRIVATE)
+        engine.setLanguage(Locale("vi", "VN"))
+        engine.setSpeechRate(prefs.getFloat("rate", 0.95f))
+        engine.setPitch(prefs.getFloat("pitch", 1f))
+        val voiceName = prefs.getString("voice", null)
+        if (!voiceName.isNullOrBlank()) {
+            engine.voices?.firstOrNull { it.name == voiceName }?.let { engine.voice = it }
+        }
+    }
+    override fun onInit(status: Int) {
+        if (status == TextToSpeech.SUCCESS) {
+            ttsReady = true
+            tts?.let { applySpeechSettings(it) }
+            pendingSpeech?.also { pendingSpeech = null; speak(it) }
+        }
+    }
     private fun createChannel() {
         if (Build.VERSION.SDK_INT >= 26) {
             getSystemService(NotificationManager::class.java).createNotificationChannel(NotificationChannel(CHANNEL, "HieuChaoXe", NotificationManager.IMPORTANCE_LOW))
