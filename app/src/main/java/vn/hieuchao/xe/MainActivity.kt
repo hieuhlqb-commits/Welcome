@@ -37,7 +37,7 @@ data class Announcement(val id: Long, val title: String, val phrase: String, val
 class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
     private var tts: TextToSpeech? = null
     private var ttsReady = false
-    private var voiceList: List<Voice> = emptyList()
+    private var voiceList by mutableStateOf<List<Voice>>(emptyList())
     private val prefs by lazy { getSharedPreferences("hieu_chao_xe", Context.MODE_PRIVATE) }
     private val permissionLauncher = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { }
 
@@ -148,7 +148,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                                         floating = it; prefs.edit().putBoolean("floating", it).apply()
                                         if (it && !Settings.canDrawOverlays(this@MainActivity)) {
                                             startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
-                                        } else if (it) startService(FloatingControlService.ACTION_SHOW) else stopService(Intent(this@MainActivity, FloatingControlService::class.java))
+                                        } else if (it) { startService(Intent(this@MainActivity, FloatingControlService::class.java).setAction(FloatingControlService.ACTION_SHOW)) } else stopService(Intent(this@MainActivity, FloatingControlService::class.java))
                                     })
                                 }
                             }
