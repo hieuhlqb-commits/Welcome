@@ -95,9 +95,17 @@ class FloatingControlService : Service() {
                 else -> false
             }
         }
-        window?.addView(layout, lp)
-        panel = layout
-        params = lp
+        try {
+            window?.addView(layout, lp)
+            panel = layout
+            params = lp
+        } catch (_: SecurityException) {
+            stopSelf()
+        } catch (_: WindowManager.BadTokenException) {
+            stopSelf()
+        } catch (_: RuntimeException) {
+            stopSelf()
+        }
     }
     override fun onDestroy() {
         panel?.let { try { window?.removeView(it) } catch (_: Exception) {} }
