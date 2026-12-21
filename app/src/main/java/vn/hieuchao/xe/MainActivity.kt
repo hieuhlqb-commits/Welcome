@@ -23,6 +23,8 @@ import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.KeyboardArrowUp
+import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -124,8 +126,15 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                 LazyColumn(Modifier.fillMaxSize().padding(padding).padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     item {
                         Spacer(Modifier.height(12.dp))
-                        Text("HieuChaoXe", style = MaterialTheme.typography.headlineMedium)
-                        Text("Trợ lý thông báo trên xe", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text("HieuChaoXe", style = MaterialTheme.typography.headlineMedium)
+                                Text("Trợ lý thông báo trên xe", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                            FilledTonalIconButton(onClick = { startActivity(Intent(this@MainActivity, SettingsActivity::class.java)) }) {
+                                Icon(Icons.Default.Settings, "Cài đặt")
+                            }
+                        }
                     }
                     item {
                         Card(shape = RoundedCornerShape(18.dp)) {
@@ -199,6 +208,14 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                                     TextButton(onClick = { speak(item.phrase) }) { Icon(Icons.Default.PlayArrow, null); Text("Đọc thử") }
                                     TextButton(onClick = { title = item.title; phrase = item.phrase; editing = item }) { Icon(Icons.Default.Edit, null); Text("Sửa") }
+                                    TextButton(enabled = announcements.indexOfFirst { it.id == item.id } > 0, onClick = {
+                                        val index = announcements.indexOfFirst { it.id == item.id }
+                                        if (index > 0) { val copy = announcements.toMutableList(); val v = copy.removeAt(index); copy.add(index - 1, v); announcements = copy; saveAnnouncements(copy) }
+                                    }) { Icon(Icons.Default.KeyboardArrowUp, "Lên") }
+                                    TextButton(enabled = announcements.indexOfFirst { it.id == item.id } < announcements.lastIndex, onClick = {
+                                        val index = announcements.indexOfFirst { it.id == item.id }
+                                        if (index in 0 until announcements.lastIndex) { val copy = announcements.toMutableList(); val v = copy.removeAt(index); copy.add(index + 1, v); announcements = copy; saveAnnouncements(copy) }
+                                    }) { Icon(Icons.Default.KeyboardArrowDown, "Xuống") }
                                     TextButton(onClick = { announcements = announcements.filterNot { it.id == item.id }.toMutableList(); saveAnnouncements(announcements) }) { Icon(Icons.Default.Delete, null); Text("Xóa") }
                                 }
                             }
