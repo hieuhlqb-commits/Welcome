@@ -16,3 +16,7 @@ Tải APK tại mục Artifacts của lần chạy thành công.
 
 ## Quyền
 Ứng dụng cần quyền vị trí để tự nhận biết xe di chuyển và quyền hiển thị trên ứng dụng khác nếu bật nút nổi. Không thu âm micro; âm thanh không đủ tin cậy để kết luận dây an toàn đã cài.
+
+
+## Customization update
+The app now includes a dedicated settings screen for speech volume, GPS and acceleration thresholds, and floating-control icon, size, opacity, color, and saved drag position. Announcement order can be changed with per-item up/down controls. Background journey service uses GPS plus acceleration as a corroborating movement signal; microphone-based door/seatbelt sound learning is not implemented in this build.
