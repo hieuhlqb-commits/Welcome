@@ -198,7 +198,7 @@ class FloatingControlService : Service() {
 
         val scroller = android.widget.ScrollView(this).apply {
             isVerticalScrollBarEnabled = false
-            addView(commandColumn, android.widget.ScrollView.LayoutParams(-1, -2))
+            addView(commandColumn, android.view.ViewGroup.LayoutParams(-1, -2))
         }
         root.addView(scroller, LinearLayout.LayoutParams(-1, (250 * scale).toInt().coerceAtMost(440)))
         root.addView(quick, LinearLayout.LayoutParams(-1, (48 * scale).toInt()).apply {
