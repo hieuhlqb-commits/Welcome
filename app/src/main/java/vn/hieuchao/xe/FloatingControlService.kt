@@ -49,7 +49,7 @@ class FloatingControlService : Service() {
         val prefs = getSharedPreferences("hieu_chao_xe", MODE_PRIVATE)
         val scale = prefs.getFloat("float_size", 1.25f).coerceIn(0.85f, 1.8f)
         val alpha = prefs.getFloat("float_alpha", 0.96f).coerceIn(0.4f, 1f)
-        val bg = 0xF51B2636.toInt()
+        val bg = prefs.getInt("float_color", 0xF01D2938.toInt())
         window = getSystemService(WINDOW_SERVICE) as WindowManager
 
         fun rounded(color: Int, radius: Float): GradientDrawable = GradientDrawable().apply {
@@ -65,9 +65,14 @@ class FloatingControlService : Service() {
 
         // Minimal header: keep only the automatic-mode switch and close control.
         // Removing the long title lets the floating panel become a slim vertical strip.
+        val dragHandle = TextView(this).apply {
+            text = "⠿"; textSize = 18f * scale; gravity = Gravity.CENTER
+            setTextColor(0xCCFFFFFF.toInt()); contentDescription = "Giữ và kéo để di chuyển bảng nổi"
+            background = rounded(0x443A526B, 8f)
+        }
         val header = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER
+            gravity = Gravity.CENTER_VERTICAL
         }
         val autoSwitch = Switch(this).apply {
             text = ""
@@ -78,14 +83,15 @@ class FloatingControlService : Service() {
                 sendJourney(if (checked) JourneyService.ACTION_ENABLE_AUTO else JourneyService.ACTION_DISABLE_AUTO)
             }
         }
-        header.addView(autoSwitch)
+        header.addView(autoSwitch, LinearLayout.LayoutParams(0, -1, 1f))
         val close = TextView(this).apply {
             text = "✕"; textSize = 19f * scale; gravity = Gravity.CENTER
             setTextColor(Color.WHITE); setPadding((5 * scale).toInt(), 0, (3 * scale).toInt(), 0)
             setOnClickListener { stopSelf() }
         }
         header.addView(close)
-        root.addView(header, LinearLayout.LayoutParams(-1, (36 * scale).toInt()))
+        root.addView(dragHandle, LinearLayout.LayoutParams(-1, (22 * scale).toInt()).apply { bottomMargin = (3 * scale).toInt() })
+        root.addView(header, LinearLayout.LayoutParams(-1, (34 * scale).toInt()))
 
         fun iconFor(label: String): String {
             val t = label.lowercase(Locale.ROOT)
@@ -164,45 +170,31 @@ class FloatingControlService : Service() {
         }
         announcements.forEachIndexed { index, item -> addCommand(item.first, item.second, item.third, index) }
 
-        val quick = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER
-        }
-        fun quickButton(symbol: String, description: String, action: String, color: Int) {
-            val size = (42 * scale).toInt().coerceAtLeast(36)
+        val quick = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL }
+        fun quickButton(symbol: String, description: String, action: String, color: Int, openSettings: Boolean = false) {
+            val size = (48 * scale).toInt().coerceAtLeast(42)
             val v = TextView(this).apply {
-                text = symbol
-                contentDescription = description
-                textSize = 19f * scale
-                gravity = Gravity.CENTER
-                setTextColor(Color.WHITE)
-                background = GradientDrawable().apply {
-                    shape = GradientDrawable.OVAL
-                    setColor(color)
-                    setStroke((1.5f * scale).toInt().coerceAtLeast(1), 0xAAFFFFFF.toInt())
+                text = symbol; contentDescription = description; textSize = 20f * scale; gravity = Gravity.CENTER; setTextColor(Color.WHITE)
+                background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(color); setStroke((1.5f * scale).toInt().coerceAtLeast(1), 0xAAFFFFFF.toInt()) }
+                setOnClickListener {
+                    if (openSettings) startActivity(Intent(this@FloatingControlService, SettingsActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                    else sendJourney(action)
                 }
-                setOnClickListener { sendJourney(action) }
             }
-            quick.addView(v, LinearLayout.LayoutParams(size, size).apply {
-                marginStart = (5 * scale).toInt()
-                marginEnd = (5 * scale).toInt()
-            })
+            quick.addView(v, LinearLayout.LayoutParams(size, size).apply { topMargin = (3 * scale).toInt(); bottomMargin = (3 * scale).toInt() })
         }
         quickButton("▶", "Bắt đầu hành trình", JourneyService.ACTION_START, 0xFF1769AA.toInt())
         quickButton("■", "Kết thúc hành trình", JourneyService.ACTION_END, 0xFF8A3C43.toInt())
-
-        val scroller = android.widget.ScrollView(this).apply {
-            isVerticalScrollBarEnabled = false
-            addView(commandColumn, android.view.ViewGroup.LayoutParams(-1, -2))
-        }
+        quickButton("GPS", "Mở cài đặt GPS và nhận diện", "", 0xFF315B83.toInt(), true)
+        quickButton("MIC", "Mở cài đặt micro", "", 0xFF526044.toInt(), true)
+        val scroller = android.widget.ScrollView(this).apply { isVerticalScrollBarEnabled = false; addView(commandColumn, android.view.ViewGroup.LayoutParams(-1, -2)) }
         val iconSize = (48 * scale).toInt().coerceAtLeast(40)
-        val desiredScrollHeight = (announcements.size * (iconSize + (6 * scale).toInt()))
+        val desiredScrollHeight = announcements.size * (iconSize + (6 * scale).toInt())
         val maxScrollHeight = (360 * resources.displayMetrics.density).toInt()
-        root.addView(scroller, LinearLayout.LayoutParams(-1, desiredScrollHeight.coerceAtMost(maxScrollHeight)))
-        root.addView(quick, LinearLayout.LayoutParams(-1, (48 * scale).toInt()).apply {
-            topMargin = (4 * scale).toInt()
-        })
-
+        val controlArea = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL }
+        controlArea.addView(scroller, LinearLayout.LayoutParams(0, desiredScrollHeight.coerceAtMost(maxScrollHeight), 1f))
+        controlArea.addView(quick, LinearLayout.LayoutParams((56 * scale).toInt(), -2).apply { marginStart = (5 * scale).toInt() })
+        root.addView(controlArea, LinearLayout.LayoutParams(-1, -2))
         val type = if (Build.VERSION.SDK_INT >= 26) WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY else WindowManager.LayoutParams.TYPE_PHONE
         val lp = WindowManager.LayoutParams(WindowManager.LayoutParams.WRAP_CONTENT, WindowManager.LayoutParams.WRAP_CONTENT, type,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE, PixelFormat.TRANSLUCENT).apply {
@@ -210,12 +202,12 @@ class FloatingControlService : Service() {
             x = prefs.getInt("float_x", 24); y = prefs.getInt("float_y", 180)
         }
         var downX = 0f; var downY = 0f; var originX = 0; var originY = 0
-        root.setOnTouchListener { _, event ->
+        dragHandle.setOnTouchListener { _, event ->
             when (event.action) {
                 MotionEvent.ACTION_DOWN -> { downX = event.rawX; downY = event.rawY; originX = lp.x; originY = lp.y; true }
                 MotionEvent.ACTION_MOVE -> { lp.x = originX + (event.rawX - downX).toInt(); lp.y = originY + (event.rawY - downY).toInt(); try { window?.updateViewLayout(root, lp) } catch (_: Exception) {}; true }
                 MotionEvent.ACTION_UP -> { prefs.edit().putInt("float_x", lp.x).putInt("float_y", lp.y).apply(); true }
-                else -> false
+                else -> true
             }
         }
         try { window?.addView(root, lp); panel = root }
