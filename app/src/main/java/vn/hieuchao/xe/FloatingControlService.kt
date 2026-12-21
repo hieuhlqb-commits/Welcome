@@ -21,6 +21,7 @@ import android.widget.TextView
 import android.widget.Switch
 import android.widget.Toast
 import org.json.JSONArray
+import java.util.Locale
 
 class FloatingControlService : Service() {
     companion object { const val ACTION_SHOW = "vn.hieuchao.xe.FLOAT_SHOW" }
@@ -48,7 +49,7 @@ class FloatingControlService : Service() {
         val prefs = getSharedPreferences("hieu_chao_xe", MODE_PRIVATE)
         val scale = prefs.getFloat("float_size", 1.25f).coerceIn(0.85f, 1.8f)
         val alpha = prefs.getFloat("float_alpha", 0.96f).coerceIn(0.4f, 1f)
-        val bg = prefs.getInt("float_color", 0xF01D2938.toInt())
+        val bg = 0xF51B2636.toInt()
         window = getSystemService(WINDOW_SERVICE) as WindowManager
 
         fun rounded(color: Int, radius: Float): GradientDrawable = GradientDrawable().apply {
@@ -67,7 +68,7 @@ class FloatingControlService : Service() {
             gravity = Gravity.CENTER_VERTICAL
         }
         val title = TextView(this).apply {
-            text = "HIEU CHÀO XE"
+            text = "🚘  HIEU CHÀO XE"
             setTextColor(Color.WHITE); textSize = 12f * scale
             setPadding((5 * scale).toInt(), 0, (8 * scale).toInt(), 0)
         }
@@ -121,26 +122,44 @@ class FloatingControlService : Service() {
             row.orientation = LinearLayout.HORIZONTAL
             row.gravity = Gravity.CENTER_VERTICAL
         }
-        fun addCommand(row: LinearLayout, label: String, phrase: String) {
+        fun iconFor(label: String): String {
+            val t = label.lowercase(Locale.ROOT)
+            return when {
+                "chào" in t -> "👋"
+                "thắt dây" in t || "dây an toàn" in t -> "🛡️"
+                "bắt đầu" in t -> "🚦"
+                "cửa" in t -> "🚪"
+                "trật tự" in t -> "🤫"
+                "xe đang" in t -> "🚗"
+                "sắp đến" in t -> "📍"
+                "hành lý" in t -> "🧳"
+                "xuống xe" in t -> "🚶"
+                "cảm ơn" in t -> "💐"
+                "tạm biệt" in t -> "🙋"
+                else -> "🔔"
+            }
+        }
+        fun addCommand(row: LinearLayout, label: String, phrase: String, index: Int) {
+            val palette = intArrayOf(0xFF245A83.toInt(), 0xFF365A79.toInt(), 0xFF42634F.toInt(), 0xFF66513A.toInt(), 0xFF5A456E.toInt())
             val chip = TextView(this).apply {
-                text = label
-                textSize = 12.5f * scale
+                text = iconFor(label) + "\n" + label
+                textSize = 13.5f * scale
                 setTextColor(Color.WHITE)
                 gravity = Gravity.CENTER
                 maxLines = 2
-                setPadding((10 * scale).toInt(), (5 * scale).toInt(), (10 * scale).toInt(), (5 * scale).toInt())
-                background = rounded(0xFF344B68.toInt(), 12f)
+                setPadding((13 * scale).toInt(), (6 * scale).toInt(), (13 * scale).toInt(), (6 * scale).toInt())
+                background = rounded(palette[index % palette.size], 14f)
                 setOnClickListener {
                     val i = Intent(this@FloatingControlService, JourneyService::class.java)
                         .setAction(JourneyService.ACTION_SPEAK).putExtra(JourneyService.EXTRA_TEXT, phrase)
                     if (Build.VERSION.SDK_INT >= 26) startForegroundService(i) else startService(i)
                 }
             }
-            row.addView(chip, LinearLayout.LayoutParams(-2, (48 * scale).toInt()).apply {
-                marginEnd = (5 * scale).toInt()
+            row.addView(chip, LinearLayout.LayoutParams(-2, (62 * scale).toInt()).apply {
+                marginEnd = (7 * scale).toInt()
             })
         }
-        announcements.forEachIndexed { index, item -> addCommand(rows[index % 2], item.first, item.second) }
+        announcements.forEachIndexed { index, item -> addCommand(rows[index % 2], item.first, item.second, index) }
 
         val quick = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         fun quickButton(label: String, action: String, color: Int) {
@@ -158,9 +177,9 @@ class FloatingControlService : Service() {
         rows.forEach { row ->
             val scroller = HorizontalScrollView(this).apply {
                 isHorizontalScrollBarEnabled = false
-                addView(row, LinearLayout.LayoutParams(-2, (54 * scale).toInt()))
+                addView(row, LinearLayout.LayoutParams(-2, (68 * scale).toInt()))
             }
-            content.addView(scroller, LinearLayout.LayoutParams(-1, (57 * scale).toInt()))
+            content.addView(scroller, LinearLayout.LayoutParams(-1, (71 * scale).toInt()))
         }
         content.addView(quick, LinearLayout.LayoutParams(-1, (46 * scale).toInt()).apply { topMargin = (4 * scale).toInt() })
         root.addView(content)
