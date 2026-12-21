@@ -23,6 +23,8 @@ class JourneyService : Service(), LocationListener, TextToSpeech.OnInitListener,
         const val ACTION_END = "vn.hieuchao.xe.END"
         const val ACTION_ENABLE_AUTO = "vn.hieuchao.xe.AUTO_ON"
         const val ACTION_DISABLE_AUTO = "vn.hieuchao.xe.AUTO_OFF"
+        const val ACTION_SPEAK = "vn.hieuchao.xe.SPEAK"
+        const val EXTRA_TEXT = "announcement_text"
         private const val CHANNEL = "hieu_chao_journey"
     }
     private lateinit var locationManager: LocationManager
@@ -54,6 +56,7 @@ class JourneyService : Service(), LocationListener, TextToSpeech.OnInitListener,
             }
             ACTION_ENABLE_AUTO -> { auto = true; beginLocation(); sensorManager.getDefaultSensor(Sensor.TYPE_LINEAR_ACCELERATION)?.let { sensorManager.registerListener(this, it, SensorManager.SENSOR_DELAY_NORMAL) } }
             ACTION_DISABLE_AUTO -> { auto = false; sensorManager.unregisterListener(this) }
+            ACTION_SPEAK -> intent.getStringExtra(EXTRA_TEXT)?.takeIf { it.isNotBlank() }?.let { speak(it) }
         }
         return START_STICKY
     }
