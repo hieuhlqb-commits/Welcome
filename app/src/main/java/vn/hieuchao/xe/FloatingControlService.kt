@@ -1,6 +1,9 @@
 package vn.hieuchao.xe
 
 import android.app.Service
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
 import android.content.Intent
 import android.graphics.PixelFormat
 import android.os.Build
@@ -11,7 +14,6 @@ import android.view.MotionEvent
 import android.view.WindowManager
 import android.widget.Button
 import android.widget.LinearLayout
-import android.graphics.Color
 
 class FloatingControlService : Service() {
     companion object { const val ACTION_SHOW = "vn.hieuchao.xe.FLOAT_SHOW" }
@@ -19,7 +21,18 @@ class FloatingControlService : Service() {
     private var panel: LinearLayout? = null
     private var params: WindowManager.LayoutParams? = null
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (Build.VERSION.SDK_INT >= 26) {
+            val manager = getSystemService(NotificationManager::class.java)
+            manager.createNotificationChannel(NotificationChannel("hcx_floating", "Điều khiển nổi", NotificationManager.IMPORTANCE_LOW))
+            val notification = Notification.Builder(this, "hcx_floating")
+                .setContentTitle("HieuChaoXe")
+                .setContentText("Nút điều khiển nổi đang hoạt động")
+                .setSmallIcon(android.R.drawable.ic_media_play)
+                .build()
+            startForeground(8, notification)
+        }
         if (Settings.canDrawOverlays(this)) showPanel()
+        else stopSelf()
         return START_STICKY
     }
     private fun showPanel() {
