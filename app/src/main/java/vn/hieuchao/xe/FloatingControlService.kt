@@ -141,10 +141,13 @@ class FloatingControlService : Service() {
         }
         fun addCommand(row: LinearLayout, label: String, phrase: String, icon: String, index: Int) {
             val palette = intArrayOf(0xFF245A83.toInt(), 0xFF365A79.toInt(), 0xFF42634F.toInt(), 0xFF66513A.toInt(), 0xFF5A456E.toInt())
-            val size = (54 * scale).toInt()
+            val size = (58 * scale).toInt()
             val button = TextView(this).apply {
                 text = icon
-                textSize = 27f * scale
+                textSize = 20f * scale
+                includeFontPadding = false
+                maxLines = 1
+                setPadding((5 * scale).toInt(), (5 * scale).toInt(), (5 * scale).toInt(), (5 * scale).toInt())
                 setTextColor(Color.WHITE)
                 gravity = Gravity.CENTER
                 contentDescription = label
@@ -166,7 +169,7 @@ class FloatingControlService : Service() {
             })
         }
         announcements.forEachIndexed { index, item ->
-            val rowIndex = if (index < 6) 0 else 1
+            val rowIndex = if (index < 5) 0 else 1
             addCommand(rows[rowIndex], item.first, item.second, item.third, index)
         }
 
