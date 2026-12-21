@@ -34,7 +34,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.util.Locale
 
-data class Announcement(val id: Long, val title: String, val phrase: String, val enabled: Boolean = true)
+data class Announcement(val id: Long, val title: String, val phrase: String, val enabled: Boolean = true, val icon: String = "")
 
 class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
     private var tts: TextToSpeech? = null
@@ -90,7 +90,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         if (raw != null) return try {
             val arr = JSONArray(raw)
             MutableList(arr.length()) { i -> arr.getJSONObject(i).let {
-                Announcement(it.getLong("id"), it.getString("title"), it.getString("phrase"), it.optBoolean("enabled", true))
+                Announcement(it.getLong("id"), it.getString("title"), it.getString("phrase"), it.optBoolean("enabled", true), it.optString("icon", ""))
             } }
         } catch (_: Exception) { defaults() }
         return defaults()
@@ -112,7 +112,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
 
     private fun saveAnnouncements(list: List<Announcement>) {
         val arr = JSONArray()
-        list.forEach { arr.put(JSONObject().put("id", it.id).put("title", it.title).put("phrase", it.phrase).put("enabled", it.enabled)) }
+        list.forEach { arr.put(JSONObject().put("id", it.id).put("title", it.title).put("phrase", it.phrase).put("enabled", it.enabled).put("icon", it.icon)) }
         prefs.edit().putString("announcements", arr.toString()).apply()
     }
 
@@ -123,6 +123,8 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         var adding by remember { mutableStateOf(false) }
         var title by remember { mutableStateOf("") }
         var phrase by remember { mutableStateOf("") }
+        var chosenIcon by remember { mutableStateOf("🔔") }
+        val iconChoices = listOf("👋", "🛡️", "🚦", "🚪", "🤫", "🚗", "📍", "🧳", "🚶", "💐", "🙋", "🔔", "🎤", "🔊", "⭐", "❤️", "☀️", "🌙", "📢", "⚠️", "🎵", "🏁", "🧼", "❄️")
         var rate by remember { mutableFloatStateOf(prefs.getFloat("rate", 0.95f)) }
         var pitch by remember { mutableFloatStateOf(prefs.getFloat("pitch", 1f)) }
         var auto by remember { mutableStateOf(prefs.getBoolean("auto", false)) }
@@ -202,7 +204,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                     item {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text("Nội dung thông báo", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
-                            FilledTonalIconButton(onClick = { title = ""; phrase = ""; adding = true }) { Icon(Icons.Default.Add, "Thêm") }
+                            FilledTonalIconButton(onClick = { title = ""; phrase = ""; chosenIcon = "🔔"; adding = true }) { Icon(Icons.Default.Add, "Thêm") }
                         }
                     }
                     items(announcements, key = { it.id }) { item ->
@@ -220,7 +222,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                                 }
                                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                                     TextButton(onClick = { speak(item.phrase) }) { Icon(Icons.Default.PlayArrow, null); Text("Đọc thử") }
-                                    TextButton(onClick = { title = item.title; phrase = item.phrase; editing = item }) { Icon(Icons.Default.Edit, null); Text("Sửa") }
+                                    TextButton(onClick = { title = item.title; phrase = item.phrase; chosenIcon = item.icon.ifBlank { defaultAnnouncementIcon(item.title) }; editing = item }) { Icon(Icons.Default.Edit, null); Text("Sửa") }
                                     TextButton(enabled = announcements.indexOfFirst { it.id == item.id } > 0, onClick = {
                                         val index = announcements.indexOfFirst { it.id == item.id }
                                         if (index > 0) { val copy = announcements.toMutableList(); val v = copy.removeAt(index); copy.add(index - 1, v); announcements = copy; saveAnnouncements(copy) }
@@ -243,17 +245,42 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                 text = { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedTextField(value = title, onValueChange = { title = it }, label = { Text("Tên tình huống") })
                     OutlinedTextField(value = phrase, onValueChange = { phrase = it }, label = { Text("Nội dung đọc") }, minLines = 3)
+                    Text("Chọn biểu tượng")
+                    androidx.compose.foundation.lazy.LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        items(iconChoices) { candidate ->
+                            FilterChip(selected = chosenIcon == candidate, onClick = { chosenIcon = candidate }, label = { Text(candidate, style = MaterialTheme.typography.titleLarge) })
+                        }
+                    }
                 } },
                 confirmButton = { TextButton(onClick = {
                     if (title.isNotBlank() && phrase.isNotBlank()) {
                         val old = editing
-                        announcements = if (old == null) (announcements + Announcement(System.currentTimeMillis(), title.trim(), phrase.trim())).toMutableList()
-                        else announcements.map { if (it.id == old.id) it.copy(title = title.trim(), phrase = phrase.trim()) else it }.toMutableList()
+                        announcements = if (old == null) (announcements + Announcement(System.currentTimeMillis(), title.trim(), phrase.trim(), icon = chosenIcon)).toMutableList()
+                        else announcements.map { if (it.id == old.id) it.copy(title = title.trim(), phrase = phrase.trim(), icon = chosenIcon) else it }.toMutableList()
                         saveAnnouncements(announcements)
                     }
                     adding = false; editing = null
                 }) { Text("Lưu") } },
                 dismissButton = { TextButton(onClick = { adding = false; editing = null }) { Text("Hủy") } })
+        }
+    }
+
+
+    private fun defaultAnnouncementIcon(title: String): String {
+        val t = title.lowercase(Locale.ROOT)
+        return when {
+            "chào" in t -> "👋"
+            "thắt dây" in t || "dây an toàn" in t -> "🛡️"
+            "bắt đầu" in t -> "🚦"
+            "cửa" in t -> "🚪"
+            "trật tự" in t -> "🤫"
+            "xe đang" in t -> "🚗"
+            "sắp đến" in t -> "📍"
+            "hành lý" in t -> "🧳"
+            "xuống xe" in t -> "🚶"
+            "cảm ơn" in t -> "💐"
+            "tạm biệt" in t -> "🙋"
+            else -> "🔔"
         }
     }
 
