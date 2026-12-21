@@ -35,7 +35,11 @@ class FloatingControlService : Service() {
                 .setContentTitle("HieuChaoXe").setContentText("Bảng điều khiển nổi đang hoạt động")
                 .setSmallIcon(android.R.drawable.ic_media_play).build())
         }
-        if (Settings.canDrawOverlays(this)) showPanel() else stopSelf()
+        if (Settings.canDrawOverlays(this)) {
+            panel?.let { try { window?.removeView(it) } catch (_: Exception) {} }
+            panel = null
+            showPanel()
+        } else stopSelf()
         return START_STICKY
     }
 
