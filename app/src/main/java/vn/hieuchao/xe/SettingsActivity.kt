@@ -27,8 +27,8 @@ class SettingsActivity : ComponentActivity() {
                 var icon by remember { mutableIntStateOf(prefs.getInt("float_icon", 0)) }
                 val icons = listOf("▶ ■", "●", "🚗", "🎙")
                 val colors = listOf(0xDD202833.toInt(), 0xDD263D65.toInt(), 0xDD234B3A.toInt(), 0xDDB04A20.toInt())
-                Scaffold(topBar = { TopAppBar(title = { Text("Cài đặt HieuChaoXe") }) }) { padding ->
-                    Column(Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Text("Cài đặt HieuChaoXe", style = MaterialTheme.typography.headlineSmall)
                         Text("Âm thanh", style = MaterialTheme.typography.titleLarge)
                         Text("Âm lượng đọc: ${(volume * 100).toInt()}%")
                         Slider(value = volume, onValueChange = { volume = it; prefs.edit().putFloat("volume", it).apply() }, valueRange = 0.1f..1f)
@@ -54,7 +54,6 @@ class SettingsActivity : ComponentActivity() {
                         Text("Micro và nhận diện dây an toàn/cửa xe: chưa bật nhận diện âm thanh trong bản này. Không dùng micro để kết luận chắc chắn khách đã thắt dây.")
                         OutlinedButton(onClick = { finish() }, modifier = Modifier.fillMaxWidth()) { Text("Đóng cài đặt") }
                     }
-                }
             }
         }
     }
