@@ -66,7 +66,7 @@ class FloatingControlService : Service() {
         // Minimal header: keep only the automatic-mode switch and close control.
         // Removing the long title lets the floating panel become a slim vertical strip.
         val dragHandle = TextView(this).apply {
-            text = "⠿"; textSize = 18f * scale; gravity = Gravity.CENTER
+            text = listOf("⠿", "●", "🚗", "🎙").getOrElse(prefs.getInt("float_icon", 0)) { "⠿" }; textSize = 18f * scale; gravity = Gravity.CENTER
             setTextColor(0xCCFFFFFF.toInt()); contentDescription = "Giữ và kéo để di chuyển bảng nổi"
             background = rounded(0x443A526B, 8f)
         }
