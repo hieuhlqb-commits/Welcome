@@ -60,10 +60,20 @@ class JourneyService : Service(), LocationListener, TextToSpeech.OnInitListener,
             }
             ACTION_ENABLE_AUTO -> { auto = true; val p = getSharedPreferences("hieu_chao_xe", MODE_PRIVATE); if (p.getBoolean("gps_detection_enabled", true)) beginLocation(); if (p.getBoolean("accel_detection_enabled", true)) sensorManager.getDefaultSensor(Sensor.TYPE_LINEAR_ACCELERATION)?.let { sensorManager.registerListener(this, it, SensorManager.SENSOR_DELAY_NORMAL) } }
             ACTION_DISABLE_AUTO -> { auto = false; try { locationManager.removeUpdates(this) } catch (_: Exception) {}; sensorManager.unregisterListener(this) }
-            ACTION_REFRESH_DETECTION -> { if (auto) { try { locationManager.removeUpdates(this) } catch (_: Exception) {}; sensorManager.unregisterListener(this); val p = getSharedPreferences("hieu_chao_xe", MODE_PRIVATE); if (p.getBoolean("gps_detection_enabled", true)) beginLocation(); if (p.getBoolean("accel_detection_enabled", true)) sensorManager.getDefaultSensor(Sensor.TYPE_LINEAR_ACCELERATION)?.let { sensorManager.registerListener(this, it, SensorManager.SENSOR_DELAY_NORMAL) } } }
             ACTION_SPEAK -> intent.getStringExtra(EXTRA_TEXT)?.takeIf { it.isNotBlank() }?.let { speak(it) }
             ACTION_REFRESH_SPEECH -> tts?.let { if (ttsReady) applySpeechSettings(it) }
-            ACTION_REFRESH_DETECTION -> { auto = getSharedPreferences("hieu_chao_xe", MODE_PRIVATE).getBoolean("auto", auto); try { locationManager.removeUpdates(this) } catch (_: Exception) {}; sensorManager.unregisterListener(this); val p = getSharedPreferences("hieu_chao_xe", MODE_PRIVATE); if (auto && p.getBoolean("gps_detection_enabled", true)) beginLocation(); if (auto && p.getBoolean("accel_detection_enabled", true)) sensorManager.getDefaultSensor(Sensor.TYPE_LINEAR_ACCELERATION)?.let { sensorManager.registerListener(this, it, SensorManager.SENSOR_DELAY_NORMAL) } }
+            ACTION_REFRESH_DETECTION -> {
+                auto = getSharedPreferences("hieu_chao_xe", MODE_PRIVATE).getBoolean("auto", auto)
+                try { locationManager.removeUpdates(this) } catch (_: Exception) {}
+                sensorManager.unregisterListener(this)
+                val p = getSharedPreferences("hieu_chao_xe", MODE_PRIVATE)
+                if (auto && p.getBoolean("gps_detection_enabled", true)) beginLocation()
+                if (auto && p.getBoolean("accel_detection_enabled", true)) {
+                    sensorManager.getDefaultSensor(Sensor.TYPE_LINEAR_ACCELERATION)?.let {
+                        sensorManager.registerListener(this, it, SensorManager.SENSOR_DELAY_NORMAL)
+                    }
+                }
+            }
         }
         return START_STICKY
     }
@@ -82,7 +92,6 @@ class JourneyService : Service(), LocationListener, TextToSpeech.OnInitListener,
         if (!auto) return
         val speed = if (location.hasSpeed()) location.speed * 3.6f else 0f
         val prefs = getSharedPreferences("hieu_chao_xe", MODE_PRIVATE)
-        if (!prefs.getBoolean("gps_detection_enabled", true)) return
         if (!prefs.getBoolean("gps_detection_enabled", true)) return
         val threshold = prefs.getFloat("gps_threshold", 8f)
         val accelConfirmed = prefs.getBoolean("accel_detection_enabled", true) && speed >= 3f && System.currentTimeMillis() - lastAccelAt < 5000L
