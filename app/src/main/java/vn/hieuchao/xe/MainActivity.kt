@@ -52,6 +52,14 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         setContent { HieuChaoXeScreen() }
     }
 
+    override fun onResume() {
+        super.onResume()
+        if (prefs.getBoolean("floating", false) && Settings.canDrawOverlays(this)) {
+            val intent = Intent(this, FloatingControlService::class.java).setAction(FloatingControlService.ACTION_SHOW)
+            if (Build.VERSION.SDK_INT >= 26) startForegroundService(intent) else startService(intent)
+        }
+    }
+
     override fun onInit(status: Int) {
         ttsReady = status == TextToSpeech.SUCCESS
         if (ttsReady) {
@@ -159,7 +167,10 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                                         floating = it; prefs.edit().putBoolean("floating", it).apply()
                                         if (it && !Settings.canDrawOverlays(this@MainActivity)) {
                                             startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
-                                        } else if (it) { startService(Intent(this@MainActivity, FloatingControlService::class.java).setAction(FloatingControlService.ACTION_SHOW)) } else stopService(Intent(this@MainActivity, FloatingControlService::class.java))
+                                        } else if (it) {
+                                            val overlayIntent = Intent(this@MainActivity, FloatingControlService::class.java).setAction(FloatingControlService.ACTION_SHOW)
+                                            if (Build.VERSION.SDK_INT >= 26) startForegroundService(overlayIntent) else startService(overlayIntent)
+                                        } else stopService(Intent(this@MainActivity, FloatingControlService::class.java))
                                     })
                                 }
                             }
