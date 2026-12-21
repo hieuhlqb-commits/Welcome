@@ -1,0 +1,105 @@
+package vn.hieuchao.xe
+
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.Service
+import android.content.Intent
+import android.location.Location
+import android.location.LocationListener
+import android.location.LocationManager
+import android.os.Build
+import android.os.IBinder
+import android.speech.tts.TextToSpeech
+import java.util.Locale
+
+class JourneyService : Service(), LocationListener, TextToSpeech.OnInitListener {
+    companion object {
+        const val ACTION_START = "vn.hieuchao.xe.START"
+        const val ACTION_END = "vn.hieuchao.xe.END"
+        const val ACTION_ENABLE_AUTO = "vn.hieuchao.xe.AUTO_ON"
+        const val ACTION_DISABLE_AUTO = "vn.hieuchao.xe.AUTO_OFF"
+        private const val CHANNEL = "hieu_chao_journey"
+    }
+    private lateinit var locationManager: LocationManager
+    private var tts: TextToSpeech? = null
+    private var auto = false
+    private var tripActive = false
+    private var lastAnnouncementAt = 0L
+    private var lastStartSpeechAt = 0L
+
+    override fun onCreate() {
+        super.onCreate()
+        createChannel()
+        startForeground(7, notification("Đang chờ điều khiển hành trình"))
+        locationManager = getSystemService(LOCATION_SERVICE) as LocationManager
+        tts = TextToSpeech(this, this)
+    }
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        when (intent?.action) {
+            ACTION_START -> { tripActive = true; speak("Chúng ta bắt đầu di chuyển ạ! Nếu cần điều chỉnh nhiệt độ trong xe, anh chị cứ trao đổi với em nhé!") }
+            ACTION_END -> {
+                if (tripActive) {
+                    speak("Anh chị nhớ kiểm tra hành lý trước khi xuống xe. Khi xuống xe, anh chị vui lòng xuống phía cửa bên phải và chú ý quan sát các phương tiện xung quanh để đảm bảo an toàn ạ! Cảm ơn anh chị đã lựa chọn chuyến xe. Chúc anh chị một ngày tốt lành!")
+                }
+                tripActive = false
+            }
+            ACTION_ENABLE_AUTO -> { auto = true; beginLocation() }
+            ACTION_DISABLE_AUTO -> auto = false
+        }
+        return START_STICKY
+    }
+
+    private fun beginLocation() {
+        try {
+            if (checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION) == android.content.pm.PackageManager.PERMISSION_GRANTED ||
+                checkSelfPermission(android.Manifest.permission.ACCESS_COARSE_LOCATION) == android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                locationManager.requestLocationUpdates(LocationManager.GPS_PROVIDER, 3000L, 10f, this)
+                locationManager.requestLocationUpdates(LocationManager.NETWORK_PROVIDER, 5000L, 20f, this)
+            }
+        } catch (_: SecurityException) { }
+    }
+
+    override fun onLocationChanged(location: Location) {
+        if (!auto) return
+        val speed = if (location.hasSpeed()) location.speed * 3.6f else 0f
+        if (speed >= 8f && !tripActive && System.currentTimeMillis() - lastStartSpeechAt > 120_000L) {
+            tripActive = true
+            lastStartSpeechAt = System.currentTimeMillis()
+            speak("Chúng ta bắt đầu di chuyển ạ!")
+        }
+        // A brief stop or traffic light never ends a trip. End trip remains a manual action.
+    }
+
+    private fun speak(text: String) {
+        val now = System.currentTimeMillis()
+        if (now - lastAnnouncementAt < 5000L) return
+        lastAnnouncementAt = now
+        tts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "journey-" + now)
+        updateNotification(if (tripActive) "Đang trong hành trình" else "Đang chờ điều khiển hành trình")
+    }
+
+    override fun onInit(status: Int) { if (status == TextToSpeech.SUCCESS) tts?.language = Locale("vi", "VN") }
+    private fun createChannel() {
+        if (Build.VERSION.SDK_INT >= 26) {
+            getSystemService(NotificationManager::class.java).createNotificationChannel(NotificationChannel(CHANNEL, "HieuChaoXe", NotificationManager.IMPORTANCE_LOW))
+        }
+    }
+    private fun notification(message: String): Notification {
+        val builder = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(this, CHANNEL) else Notification.Builder(this)
+        return builder.setContentTitle("HieuChaoXe").setContentText(message).setSmallIcon(android.R.drawable.ic_dialog_info).build()
+    }
+    private fun updateNotification(message: String) {
+        getSystemService(NotificationManager::class.java).notify(7, notification(message))
+    }
+    override fun onProviderEnabled(provider: String) {}
+    override fun onProviderDisabled(provider: String) {}
+    override fun onStatusChanged(provider: String?, status: Int, extras: android.os.Bundle?) {}
+    override fun onDestroy() {
+        try { locationManager.removeUpdates(this) } catch (_: Exception) {}
+        tts?.shutdown()
+        super.onDestroy()
+    }
+    override fun onBind(intent: Intent?): IBinder? = null
+}
