@@ -119,7 +119,7 @@ class JourneyService : Service(), LocationListener, TextToSpeech.OnInitListener,
         if (status == TextToSpeech.SUCCESS) {
             ttsReady = true
             tts?.let { applySpeechSettings(it) }
-            pendingSpeech?.also { pendingSpeech = null; speak(it) }
+            pendingSpeech?.also { pendingSpeech = null; lastAnnouncementAt = 0L; speak(it) }
         }
     }
     private fun createChannel() {
