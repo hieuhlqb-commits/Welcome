@@ -63,20 +63,15 @@ class FloatingControlService : Service() {
             this.alpha = alpha
         }
 
+        // Minimal header: keep only the automatic-mode switch and close control.
+        // Removing the long title lets the floating panel become a slim vertical strip.
         val header = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
+            gravity = Gravity.CENTER
         }
-        val title = TextView(this).apply {
-            text = "🚘  HIEU CHÀO XE"
-            setTextColor(Color.WHITE); textSize = 12f * scale
-            setPadding((5 * scale).toInt(), 0, (8 * scale).toInt(), 0)
-        }
-        header.addView(title, LinearLayout.LayoutParams(0, (36 * scale).toInt(), 1f))
         val autoSwitch = Switch(this).apply {
-            text = "TỰ ĐỘNG"
-            textSize = 11f * scale
-            setTextColor(Color.WHITE)
+            text = ""
+            showText = false
             isChecked = prefs.getBoolean("auto", false)
             setOnCheckedChangeListener { _, checked ->
                 prefs.edit().putBoolean("auto", checked).apply()
@@ -86,11 +81,11 @@ class FloatingControlService : Service() {
         header.addView(autoSwitch)
         val close = TextView(this).apply {
             text = "✕"; textSize = 19f * scale; gravity = Gravity.CENTER
-            setTextColor(Color.WHITE); setPadding((9 * scale).toInt(), 0, (5 * scale).toInt(), 0)
+            setTextColor(Color.WHITE); setPadding((5 * scale).toInt(), 0, (3 * scale).toInt(), 0)
             setOnClickListener { stopSelf() }
         }
         header.addView(close)
-        root.addView(header)
+        root.addView(header, LinearLayout.LayoutParams(-1, (36 * scale).toInt()))
 
         fun iconFor(label: String): String {
             val t = label.lowercase(Locale.ROOT)
@@ -200,7 +195,10 @@ class FloatingControlService : Service() {
             isVerticalScrollBarEnabled = false
             addView(commandColumn, android.view.ViewGroup.LayoutParams(-1, -2))
         }
-        root.addView(scroller, LinearLayout.LayoutParams(-1, (250 * scale).toInt().coerceAtMost(440)))
+        val iconSize = (48 * scale).toInt().coerceAtLeast(40)
+        val desiredScrollHeight = (announcements.size * (iconSize + (6 * scale).toInt()))
+        val maxScrollHeight = (360 * resources.displayMetrics.density).toInt()
+        root.addView(scroller, LinearLayout.LayoutParams(-1, desiredScrollHeight.coerceAtMost(maxScrollHeight)))
         root.addView(quick, LinearLayout.LayoutParams(-1, (48 * scale).toInt()).apply {
             topMargin = (4 * scale).toInt()
         })
@@ -212,7 +210,7 @@ class FloatingControlService : Service() {
             x = prefs.getInt("float_x", 24); y = prefs.getInt("float_y", 180)
         }
         var downX = 0f; var downY = 0f; var originX = 0; var originY = 0
-        header.setOnTouchListener { _, event ->
+        root.setOnTouchListener { _, event ->
             when (event.action) {
                 MotionEvent.ACTION_DOWN -> { downX = event.rawX; downY = event.rawY; originX = lp.x; originY = lp.y; true }
                 MotionEvent.ACTION_MOVE -> { lp.x = originX + (event.rawX - downX).toInt(); lp.y = originY + (event.rawY - downY).toInt(); try { window?.updateViewLayout(root, lp) } catch (_: Exception) {}; true }
