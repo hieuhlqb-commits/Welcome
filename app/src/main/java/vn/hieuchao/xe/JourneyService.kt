@@ -8,12 +8,16 @@ import android.content.Intent
 import android.location.Location
 import android.location.LocationListener
 import android.location.LocationManager
+import android.hardware.Sensor
+import android.hardware.SensorEvent
+import android.hardware.SensorEventListener
+import android.hardware.SensorManager
 import android.os.Build
 import android.os.IBinder
 import android.speech.tts.TextToSpeech
 import java.util.Locale
 
-class JourneyService : Service(), LocationListener, TextToSpeech.OnInitListener {
+class JourneyService : Service(), LocationListener, TextToSpeech.OnInitListener, SensorEventListener {
     companion object {
         const val ACTION_START = "vn.hieuchao.xe.START"
         const val ACTION_END = "vn.hieuchao.xe.END"
@@ -27,12 +31,15 @@ class JourneyService : Service(), LocationListener, TextToSpeech.OnInitListener 
     private var tripActive = false
     private var lastAnnouncementAt = 0L
     private var lastStartSpeechAt = 0L
+    private var lastAccelAt = 0L
+    private lateinit var sensorManager: SensorManager
 
     override fun onCreate() {
         super.onCreate()
         createChannel()
         startForeground(7, notification("Đang chờ điều khiển hành trình"))
         locationManager = getSystemService(LOCATION_SERVICE) as LocationManager
+        sensorManager = getSystemService(SENSOR_SERVICE) as SensorManager
         tts = TextToSpeech(this, this)
     }
 
@@ -45,8 +52,8 @@ class JourneyService : Service(), LocationListener, TextToSpeech.OnInitListener 
                 }
                 tripActive = false
             }
-            ACTION_ENABLE_AUTO -> { auto = true; beginLocation() }
-            ACTION_DISABLE_AUTO -> auto = false
+            ACTION_ENABLE_AUTO -> { auto = true; beginLocation(); sensorManager.getDefaultSensor(Sensor.TYPE_LINEAR_ACCELERATION)?.let { sensorManager.registerListener(this, it, SensorManager.SENSOR_DELAY_NORMAL) } }
+            ACTION_DISABLE_AUTO -> { auto = false; sensorManager.unregisterListener(this) }
         }
         return START_STICKY
     }
@@ -64,8 +71,10 @@ class JourneyService : Service(), LocationListener, TextToSpeech.OnInitListener 
     override fun onLocationChanged(location: Location) {
         if (!auto) return
         val speed = if (location.hasSpeed()) location.speed * 3.6f else 0f
-        val threshold = getSharedPreferences("hieu_chao_xe", MODE_PRIVATE).getFloat("gps_threshold", 8f)
-        if (speed >= threshold && !tripActive && System.currentTimeMillis() - lastStartSpeechAt > 120_000L) {
+        val prefs = getSharedPreferences("hieu_chao_xe", MODE_PRIVATE)
+        val threshold = prefs.getFloat("gps_threshold", 8f)
+        val accelConfirmed = speed >= 3f && System.currentTimeMillis() - lastAccelAt < 5000L
+        if ((speed >= threshold || accelConfirmed) && !tripActive && System.currentTimeMillis() - lastStartSpeechAt > 120_000L) {
             tripActive = true
             lastStartSpeechAt = System.currentTimeMillis()
             speak("Chúng ta bắt đầu di chuyển ạ!")
@@ -100,11 +109,19 @@ class JourneyService : Service(), LocationListener, TextToSpeech.OnInitListener 
     private fun updateNotification(message: String) {
         getSystemService(NotificationManager::class.java).notify(7, notification(message))
     }
+    override fun onSensorChanged(event: SensorEvent?) {
+        if (!auto || event == null || event.values.size < 3) return
+        val magnitude = kotlin.math.sqrt(event.values[0] * event.values[0] + event.values[1] * event.values[1] + event.values[2] * event.values[2])
+        val threshold = getSharedPreferences("hieu_chao_xe", MODE_PRIVATE).getFloat("accel_threshold", 1.8f)
+        if (magnitude >= threshold) lastAccelAt = System.currentTimeMillis()
+    }
+    override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) {}
     override fun onProviderEnabled(provider: String) {}
     override fun onProviderDisabled(provider: String) {}
     override fun onStatusChanged(provider: String?, status: Int, extras: android.os.Bundle?) {}
     override fun onDestroy() {
         try { locationManager.removeUpdates(this) } catch (_: Exception) {}
+        try { sensorManager.unregisterListener(this) } catch (_: Exception) {}
         tts?.shutdown()
         super.onDestroy()
     }
