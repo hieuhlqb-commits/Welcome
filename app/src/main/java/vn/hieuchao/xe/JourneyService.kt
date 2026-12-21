@@ -25,6 +25,7 @@ class JourneyService : Service(), LocationListener, TextToSpeech.OnInitListener,
         const val ACTION_DISABLE_AUTO = "vn.hieuchao.xe.AUTO_OFF"
         const val ACTION_SPEAK = "vn.hieuchao.xe.SPEAK"
         const val ACTION_REFRESH_SPEECH = "vn.hieuchao.xe.REFRESH_SPEECH"
+        const val ACTION_REFRESH_DETECTION = "vn.hieuchao.xe.REFRESH_DETECTION"
         const val EXTRA_TEXT = "announcement_text"
         private const val CHANNEL = "hieu_chao_journey"
     }
