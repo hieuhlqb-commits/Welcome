@@ -171,7 +171,7 @@ class FloatingControlService : Service() {
         announcements.forEachIndexed { index, item -> addCommand(item.first, item.second, item.third, index) }
 
         // All actions share one narrow vertical rail: announcements first (saved order),
-        // then journey start/end and the GPS/MIC settings shortcuts.
+        // then journey start/end.
         fun quickButton(symbol: String, description: String, action: String, color: Int, openSettings: Boolean = false) {
             val size = (48 * scale).toInt().coerceAtLeast(42)
             val v = TextView(this).apply {
@@ -200,8 +200,6 @@ class FloatingControlService : Service() {
         }
         quickButton("▶", "Bắt đầu hành trình", JourneyService.ACTION_START, 0xFF1769AA.toInt())
         quickButton("■", "Kết thúc hành trình", JourneyService.ACTION_END, 0xFF8A3C43.toInt())
-        quickButton("GPS", "Mở cài đặt GPS và nhận diện", "", 0xFF315B83.toInt(), true)
-        quickButton("MIC", "Mở cài đặt micro", "", 0xFF526044.toInt(), true)
 
         val scroller = android.widget.ScrollView(this).apply {
             isVerticalScrollBarEnabled = true
