@@ -13,6 +13,7 @@ import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
 import android.speech.tts.TextToSpeech
+import android.speech.tts.UtteranceProgressListener
 import org.json.JSONArray
 import java.util.Locale
 
@@ -106,8 +107,19 @@ class JourneyService : Service(), TextToSpeech.OnInitListener {
   p.getString("voice",null)?.takeIf{it.isNotBlank()}?.let{name->engine.voices?.firstOrNull{it.name==name}?.let{engine.voice=it}}
  }
  override fun onInit(status:Int){
-  if(status==TextToSpeech.SUCCESS){ttsReady=true;tts?.let{applySpeechSettings(it)};speakNext()}
-  else updateNotification("Không khởi tạo được giọng đọc – kiểm tra cài đặt TTS")
+  if(status==TextToSpeech.SUCCESS){
+   ttsReady=true
+   tts?.let{engine->
+    applySpeechSettings(engine)
+    engine.setOnUtteranceProgressListener(object:UtteranceProgressListener(){
+     override fun onStart(id:String?){}
+     override fun onDone(id:String?){handler.post{ speakNext() }}
+     @Deprecated("Deprecated in Java")
+     override fun onError(id:String?){handler.post{ speakNext() }}
+    })
+   }
+   speakNext()
+  }else updateNotification("Không khởi tạo được giọng đọc – kiểm tra cài đặt TTS")
  }
  private fun createChannel(){if(Build.VERSION.SDK_INT>=26)getSystemService(NotificationManager::class.java).createNotificationChannel(NotificationChannel(CHANNEL,"HieuChaoXe",NotificationManager.IMPORTANCE_LOW))}
  private fun notification(message:String):Notification{
