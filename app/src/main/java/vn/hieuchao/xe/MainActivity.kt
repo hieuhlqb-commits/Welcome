@@ -51,9 +51,10 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         tts = TextToSpeech(this, this)
-        permissionLauncher.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION).let {
-            if (Build.VERSION.SDK_INT >= 33) it + Manifest.permission.POST_NOTIFICATIONS else it
-        })
+        val permissions = mutableListOf<String>()
+        if (Build.VERSION.SDK_INT >= 31) permissions.add(Manifest.permission.BLUETOOTH_CONNECT)
+        if (Build.VERSION.SDK_INT >= 33) permissions.add(Manifest.permission.POST_NOTIFICATIONS)
+        if (permissions.isNotEmpty()) permissionLauncher.launch(permissions.toTypedArray())
         setContent { HieuChaoXeScreen() }
     }
 
@@ -162,9 +163,9 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                                     OutlinedButton(onClick = { startService(JourneyService.ACTION_END) }, modifier = Modifier.weight(1f)) { Text("Kết thúc") }
                                 }
                                 Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Column(Modifier.weight(1f)) { Text("Tự động nhận biết xe chạy"); Text("Dựa trên tốc độ GPS", style = MaterialTheme.typography.bodySmall) }
+                                    Column(Modifier.weight(1f)) { Text("Tự động phát khi kết nối Bluetooth"); Text("Không dùng GPS hoặc cảm biến", style = MaterialTheme.typography.bodySmall) }
                                     Switch(checked = auto, onCheckedChange = {
-                                        auto = it; prefs.edit().putBoolean("auto", it).apply()
+                                        auto = it; prefs.edit().putBoolean("auto", it).putBoolean("vehicle_bluetooth_connected", false).apply()
                                         if (it) startService(JourneyService.ACTION_ENABLE_AUTO) else startService(JourneyService.ACTION_DISABLE_AUTO)
                                     })
                                 }
