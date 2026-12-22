@@ -93,49 +93,34 @@ class FloatingControlService : Service() {
         root.addView(dragHandle, LinearLayout.LayoutParams(-1, (22 * scale).toInt()).apply { bottomMargin = (3 * scale).toInt() })
         root.addView(header, LinearLayout.LayoutParams(-1, (34 * scale).toInt()))
 
-        fun iconFor(label: String): String {
-            val t = label.lowercase(Locale.ROOT)
-            return when {
-                "chào" in t -> "👋"
-                "thắt dây" in t || "dây an toàn" in t -> "🛡️"
-                "bắt đầu" in t -> "🚦"
-                "cửa" in t -> "🚪"
-                "trật tự" in t -> "🤫"
-                "xe đang" in t -> "🚗"
-                "sắp đến" in t -> "📍"
-                "hành lý" in t -> "🧳"
-                "xuống xe" in t -> "🚶"
-                "cảm ơn" in t -> "💐"
-                "tạm biệt" in t -> "🙋"
-                else -> "🔔"
-            }
-        }
-        val announcements = mutableListOf<Triple<String, String, String>>()
-        val raw = prefs.getString("announcements", null)
-        if (raw != null) try {
-            val arr = JSONArray(raw)
-            for (i in 0 until arr.length()) {
-                val obj = arr.getJSONObject(i)
-                if (obj.optBoolean("enabled", true)) announcements.add(Triple(obj.optString("title"), obj.optString("phrase"), obj.optString("icon").ifBlank { iconFor(obj.optString("title")) }))
-            }
-        } catch (_: Exception) {}
-        if (announcements.isEmpty()) {
-            announcements.addAll(listOf(
-                Triple("Chào khách", "Xin chào! Rất vui được phục vụ anh chị.", "👋"),
-                Triple("Thắt dây", "Anh chị vui lòng thắt dây an toàn trong suốt hành trình để bảo vệ bản thân và chấp hành đúng quy định giao thông ạ!", "🛡️"),
-                Triple("Bắt đầu", "Chúng ta bắt đầu di chuyển ạ!", "🚦"),
-                Triple("Kiểm tra cửa", "Mời anh chị kiểm tra cửa xe đã đóng an toàn.", "🚪"),
-                Triple("Giữ trật tự", "Mong anh chị giữ không gian thoải mái trên xe.", "🤫"),
-                Triple("Xe đang chạy", "Xe đang di chuyển, vui lòng không mở cửa.", "🚗"),
-                Triple("Sắp đến nơi", "Chúng ta sắp tới nơi rồi ạ!", "📍"),
-                Triple("Hành lý", "Anh chị nhớ kiểm tra hành lý trước khi xuống xe.", "🧳"),
-                Triple("Xuống xe", "Khi xuống xe, anh chị vui lòng xuống phía cửa bên phải và chú ý quan sát các phương tiện xung quanh để đảm bảo an toàn ạ!", "🚶"),
-                Triple("Cảm ơn", "Cảm ơn anh chị đã lựa chọn chuyến xe.", "💐"),
-                Triple("Tạm biệt", "Chúc anh chị một ngày tốt lành!", "🙋")
-            ))
+        // Floating icons have fixed meanings and fixed order. Settings only
+        // supplies the edited phrase and enabled state for each preset ID.
+        data class Preset(val id: Long, val title: String, val icon: String, val fallback: String)
+        val presets = listOf(
+            Preset(1L, "Chào khách", "👋", "Xin chào! Rất vui được phục vụ anh chị."),
+            Preset(2L, "Thắt dây an toàn", "🛡️", "Anh chị vui lòng thắt dây an toàn trong suốt hành trình để bảo vệ bản thân và chấp hành đúng quy định giao thông ạ!"),
+            Preset(3L, "Bắt đầu di chuyển", "🚦", "Chúng ta bắt đầu di chuyển ạ! Nếu cần điều chỉnh nhiệt độ trong xe, anh chị cứ trao đổi với em nhé!"),
+            Preset(4L, "Kiểm tra cửa", "🚪", "Mời anh chị kiểm tra cửa xe đã đóng an toàn."),
+            Preset(5L, "Giữ trật tự", "🤫", "Mong anh chị giữ không gian thoải mái trên xe."),
+            Preset(6L, "Xe đang chạy", "🚗", "Xe đang di chuyển, vui lòng không mở cửa."),
+            Preset(7L, "Sắp đến nơi", "📍", "Chúng ta sắp tới nơi rồi ạ!"),
+            Preset(8L, "Kiểm tra hành lý", "🧳", "Anh chị nhớ kiểm tra hành lý trước khi xuống xe."),
+            Preset(9L, "Xuống xe an toàn", "🚶", "Khi xuống xe, anh chị vui lòng xuống phía cửa bên phải và chú ý quan sát các phương tiện xung quanh để đảm bảo an toàn ạ!"),
+            Preset(10L, "Cảm ơn", "💐", "Cảm ơn anh chị đã lựa chọn chuyến xe."),
+            Preset(11L, "Tạm biệt", "🙋", "Chúc anh chị một ngày tốt lành!")
+        )
+        val configured = mutableMapOf<Long, Pair<String, Boolean>>()
+        prefs.getString("announcements", null)?.let { raw ->
+            try {
+                val arr = JSONArray(raw)
+                for (i in 0 until arr.length()) {
+                    val obj = arr.getJSONObject(i)
+                    val id = obj.optLong("id", -1L)
+                    if (id > 0L) configured[id] = obj.optString("phrase") to obj.optBoolean("enabled", true)
+                }
+            } catch (_: Exception) { }
         }
 
-        // One vertical command column. Preserve the order stored in app settings.
         val commandColumn = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
@@ -168,7 +153,13 @@ class FloatingControlService : Service() {
                 bottomMargin = (3 * scale).toInt()
             })
         }
-        announcements.forEachIndexed { index, item -> addCommand(item.first, item.second, item.third, index) }
+        presets.forEachIndexed { index, preset ->
+            val setting = configured[preset.id]
+            if (setting?.second != false) {
+                val phrase = setting?.first?.takeIf { it.isNotBlank() } ?: preset.fallback
+                addCommand(preset.title, phrase, preset.icon, index)
+            }
+        }
 
         // All actions share one narrow vertical rail: announcements first (saved order),
         // then journey start/end.
