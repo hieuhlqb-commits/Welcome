@@ -5,166 +5,121 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.Service
 import android.content.Intent
-import android.location.Location
-import android.location.LocationListener
-import android.location.LocationManager
-import android.hardware.Sensor
-import android.hardware.SensorEvent
-import android.hardware.SensorEventListener
-import android.hardware.SensorManager
+import android.media.AudioAttributes
+import android.media.AudioFocusRequest
+import android.media.AudioManager
 import android.os.Build
+import android.os.Handler
 import android.os.IBinder
+import android.os.Looper
 import android.speech.tts.TextToSpeech
+import org.json.JSONArray
 import java.util.Locale
 
-class JourneyService : Service(), LocationListener, TextToSpeech.OnInitListener, SensorEventListener {
-    companion object {
-        const val ACTION_START = "vn.hieuchao.xe.START"
-        const val ACTION_END = "vn.hieuchao.xe.END"
-        const val ACTION_ENABLE_AUTO = "vn.hieuchao.xe.AUTO_ON"
-        const val ACTION_DISABLE_AUTO = "vn.hieuchao.xe.AUTO_OFF"
-        const val ACTION_SPEAK = "vn.hieuchao.xe.SPEAK"
-        const val ACTION_REFRESH_SPEECH = "vn.hieuchao.xe.REFRESH_SPEECH"
-        const val ACTION_REFRESH_DETECTION = "vn.hieuchao.xe.REFRESH_DETECTION"
-        const val EXTRA_TEXT = "announcement_text"
-        private const val CHANNEL = "hieu_chao_journey"
-    }
-    private lateinit var locationManager: LocationManager
-    private var tts: TextToSpeech? = null
-    private var ttsReady = false
-    private var pendingSpeech: String? = null
-    private var auto = false
-    private var tripActive = false
-    private var lastAnnouncementAt = 0L
-    private var lastStartSpeechAt = 0L
-    private var lastAccelAt = 0L
-    private lateinit var sensorManager: SensorManager
+class JourneyService : Service(), TextToSpeech.OnInitListener {
+ companion object {
+  const val ACTION_START="vn.hieuchao.xe.START"
+  const val ACTION_END="vn.hieuchao.xe.END"
+  const val ACTION_ENABLE_AUTO="vn.hieuchao.xe.AUTO_ON"
+  const val ACTION_DISABLE_AUTO="vn.hieuchao.xe.AUTO_OFF"
+  const val ACTION_SPEAK="vn.hieuchao.xe.SPEAK"
+  const val ACTION_REFRESH_SPEECH="vn.hieuchao.xe.REFRESH_SPEECH"
+  const val ACTION_REFRESH_DETECTION="vn.hieuchao.xe.REFRESH_DETECTION"
+  const val ACTION_BT_CONNECTED="vn.hieuchao.xe.BT_CONNECTED"
+  const val EXTRA_TEXT="announcement_text"
+  private const val CHANNEL="hieu_chao_journey"
+ }
+ private var tts:TextToSpeech?=null
+ private var ttsReady=false
+ private var tripActive=false
+ private val queue=ArrayDeque<String>()
+ private val handler=Handler(Looper.getMainLooper())
+ private var focusRequest:AudioFocusRequest?=null
 
-    override fun onCreate() {
-        super.onCreate()
-        createChannel()
-        startForeground(7, notification("Đang chờ điều khiển hành trình"))
-        locationManager = getSystemService(LOCATION_SERVICE) as LocationManager
-        sensorManager = getSystemService(SENSOR_SERVICE) as SensorManager
-        tts = TextToSpeech(this, this)
+ override fun onCreate(){
+  super.onCreate()
+  createChannel()
+  startForeground(7,notification("Đang chờ kết nối Bluetooth với xe"))
+  tts=TextToSpeech(this,this)
+ }
+ override fun onStartCommand(intent:Intent?,flags:Int,startId:Int):Int{
+  when(intent?.action){
+   ACTION_START->{tripActive=true;speak("Chúng ta bắt đầu di chuyển ạ! Nếu cần điều chỉnh nhiệt độ trong xe, anh chị cứ trao đổi với em nhé!")}
+   ACTION_END->{if(tripActive)speak("Anh chị nhớ kiểm tra hành lý trước khi xuống xe. Khi xuống xe, anh chị vui lòng xuống phía cửa bên phải và chú ý quan sát các phương tiện xung quanh để đảm bảo an toàn ạ! Cảm ơn anh chị đã lựa chọn chuyến xe. Chúc anh chị một ngày tốt lành!");tripActive=false}
+   ACTION_ENABLE_AUTO->{getSharedPreferences("hieu_chao_xe",MODE_PRIVATE).edit().putBoolean("auto",true).apply();updateNotification("Đang chờ Bluetooth kết nối với xe")}
+   ACTION_DISABLE_AUTO->{getSharedPreferences("hieu_chao_xe",MODE_PRIVATE).edit().putBoolean("auto",false).apply();queue.clear();updateNotification("Đã tắt tự động phát")}
+   ACTION_BT_CONNECTED->{if(autoEnabled()){handler.removeCallbacksAndMessages(null);handler.postDelayed({playConnectionAnnouncements()},1400L)}}
+   ACTION_SPEAK->intent.getStringExtra(EXTRA_TEXT)?.takeIf{it.isNotBlank()}?.let{ speak(it) }
+   ACTION_REFRESH_SPEECH->if(ttsReady)tts?.let{applySpeechSettings(it)}
+   ACTION_REFRESH_DETECTION->updateNotification(if(autoEnabled())"Đang chờ Bluetooth kết nối với xe" else "Tự động đang tắt")
+  }
+  return START_STICKY
+ }
+ private fun autoEnabled()=getSharedPreferences("hieu_chao_xe",MODE_PRIVATE).getBoolean("auto",false)
+ private fun playConnectionAnnouncements(){
+  if(!autoEnabled())return
+  val selected=mutableListOf<String>()
+  val raw=getSharedPreferences("hieu_chao_xe",MODE_PRIVATE).getString("announcements",null)
+  if(raw!=null)try{
+   val arr=JSONArray(raw)
+   for(i in 0 until arr.length()){
+    val item=arr.getJSONObject(i)
+    if(!item.optBoolean("enabled",true))continue
+    val title=item.optString("title").lowercase(Locale.ROOT)
+    if("chào" in title || "thắt dây" in title || "dây an toàn" in title){
+     val phrase=item.optString("phrase").trim()
+     if(phrase.isNotEmpty())selected.add(phrase)
     }
-
-    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        when (intent?.action) {
-            ACTION_START -> { tripActive = true; speak("Chúng ta bắt đầu di chuyển ạ! Nếu cần điều chỉnh nhiệt độ trong xe, anh chị cứ trao đổi với em nhé!") }
-            ACTION_END -> {
-                if (tripActive) {
-                    speak("Anh chị nhớ kiểm tra hành lý trước khi xuống xe. Khi xuống xe, anh chị vui lòng xuống phía cửa bên phải và chú ý quan sát các phương tiện xung quanh để đảm bảo an toàn ạ! Cảm ơn anh chị đã lựa chọn chuyến xe. Chúc anh chị một ngày tốt lành!")
-                }
-                tripActive = false
-            }
-            ACTION_ENABLE_AUTO -> { auto = true; val p = getSharedPreferences("hieu_chao_xe", MODE_PRIVATE); if (p.getBoolean("gps_detection_enabled", true)) beginLocation(); if (p.getBoolean("accel_detection_enabled", true)) sensorManager.getDefaultSensor(Sensor.TYPE_LINEAR_ACCELERATION)?.let { sensorManager.registerListener(this, it, SensorManager.SENSOR_DELAY_NORMAL) } }
-            ACTION_DISABLE_AUTO -> { auto = false; try { locationManager.removeUpdates(this) } catch (_: Exception) {}; sensorManager.unregisterListener(this) }
-            ACTION_SPEAK -> intent.getStringExtra(EXTRA_TEXT)?.takeIf { it.isNotBlank() }?.let { speak(it) }
-            ACTION_REFRESH_SPEECH -> tts?.let { if (ttsReady) applySpeechSettings(it) }
-            ACTION_REFRESH_DETECTION -> {
-                auto = getSharedPreferences("hieu_chao_xe", MODE_PRIVATE).getBoolean("auto", auto)
-                try { locationManager.removeUpdates(this) } catch (_: Exception) {}
-                sensorManager.unregisterListener(this)
-                val p = getSharedPreferences("hieu_chao_xe", MODE_PRIVATE)
-                if (auto && p.getBoolean("gps_detection_enabled", true)) beginLocation()
-                if (auto && p.getBoolean("accel_detection_enabled", true)) {
-                    sensorManager.getDefaultSensor(Sensor.TYPE_LINEAR_ACCELERATION)?.let {
-                        sensorManager.registerListener(this, it, SensorManager.SENSOR_DELAY_NORMAL)
-                    }
-                }
-            }
-        }
-        return START_STICKY
-    }
-
-    private fun beginLocation() {
-        try {
-            if (checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION) == android.content.pm.PackageManager.PERMISSION_GRANTED ||
-                checkSelfPermission(android.Manifest.permission.ACCESS_COARSE_LOCATION) == android.content.pm.PackageManager.PERMISSION_GRANTED) {
-                locationManager.requestLocationUpdates(LocationManager.GPS_PROVIDER, 5000L, 15f, this)
-                locationManager.requestLocationUpdates(LocationManager.NETWORK_PROVIDER, 10000L, 30f, this)
-            }
-        } catch (_: SecurityException) { }
-    }
-
-    override fun onLocationChanged(location: Location) {
-        if (!auto) return
-        val speed = if (location.hasSpeed()) location.speed * 3.6f else 0f
-        val prefs = getSharedPreferences("hieu_chao_xe", MODE_PRIVATE)
-        if (!prefs.getBoolean("gps_detection_enabled", true)) return
-        val threshold = prefs.getFloat("gps_threshold", 8f)
-        val accelConfirmed = prefs.getBoolean("accel_detection_enabled", true) && speed >= 3f && System.currentTimeMillis() - lastAccelAt < 5000L
-        if ((speed >= threshold || accelConfirmed) && !tripActive && System.currentTimeMillis() - lastStartSpeechAt > 120_000L) {
-            tripActive = true
-            lastStartSpeechAt = System.currentTimeMillis()
-            speak("Chúng ta bắt đầu di chuyển ạ!")
-        }
-        // A brief stop or traffic light never ends a trip. End trip remains a manual action.
-    }
-
-    private fun speak(text: String) {
-        val now = System.currentTimeMillis()
-        if (now - lastAnnouncementAt < 5000L) return
-        lastAnnouncementAt = now
-        val prefs = getSharedPreferences("hieu_chao_xe", MODE_PRIVATE)
-        val engine = tts
-        if (!ttsReady || engine == null) {
-            pendingSpeech = text
-            updateNotification("Đang khởi tạo giọng đọc…")
-            return
-        }
-        applySpeechSettings(engine)
-        val volume = prefs.getFloat("volume", 1f).coerceIn(0.1f, 1f)
-        val params = android.os.Bundle().apply { putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, volume) }
-        engine.speak(text, TextToSpeech.QUEUE_FLUSH, params, "journey-" + now)
-        updateNotification(if (tripActive) "Đang trong hành trình" else "Đang chờ điều khiển hành trình")
-    }
-
-    private fun applySpeechSettings(engine: TextToSpeech) {
-        val prefs = getSharedPreferences("hieu_chao_xe", MODE_PRIVATE)
-        engine.setLanguage(Locale("vi", "VN"))
-        engine.setSpeechRate(prefs.getFloat("rate", 0.95f))
-        engine.setPitch(prefs.getFloat("pitch", 1f))
-        val voiceName = prefs.getString("voice", null)
-        if (!voiceName.isNullOrBlank()) {
-            engine.voices?.firstOrNull { it.name == voiceName }?.let { engine.voice = it }
-        }
-    }
-    override fun onInit(status: Int) {
-        if (status == TextToSpeech.SUCCESS) {
-            ttsReady = true
-            tts?.let { applySpeechSettings(it) }
-            pendingSpeech?.also { pendingSpeech = null; lastAnnouncementAt = 0L; speak(it) }
-        }
-    }
-    private fun createChannel() {
-        if (Build.VERSION.SDK_INT >= 26) {
-            getSystemService(NotificationManager::class.java).createNotificationChannel(NotificationChannel(CHANNEL, "HieuChaoXe", NotificationManager.IMPORTANCE_LOW))
-        }
-    }
-    private fun notification(message: String): Notification {
-        val builder = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(this, CHANNEL) else Notification.Builder(this)
-        return builder.setContentTitle("HieuChaoXe").setContentText(message).setSmallIcon(android.R.drawable.ic_dialog_info).build()
-    }
-    private fun updateNotification(message: String) {
-        getSystemService(NotificationManager::class.java).notify(7, notification(message))
-    }
-    override fun onSensorChanged(event: SensorEvent?) {
-        if (!auto || !getSharedPreferences("hieu_chao_xe", MODE_PRIVATE).getBoolean("accel_detection_enabled", true) || event == null || event.values.size < 3) return
-        val magnitude = kotlin.math.sqrt(event.values[0] * event.values[0] + event.values[1] * event.values[1] + event.values[2] * event.values[2])
-        val threshold = getSharedPreferences("hieu_chao_xe", MODE_PRIVATE).getFloat("accel_threshold", 1.8f)
-        if (magnitude >= threshold) lastAccelAt = System.currentTimeMillis()
-    }
-    override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) {}
-    override fun onProviderEnabled(provider: String) {}
-    override fun onProviderDisabled(provider: String) {}
-    override fun onStatusChanged(provider: String?, status: Int, extras: android.os.Bundle?) {}
-    override fun onDestroy() {
-        try { locationManager.removeUpdates(this) } catch (_: Exception) {}
-        try { sensorManager.unregisterListener(this) } catch (_: Exception) {}
-        tts?.shutdown()
-        super.onDestroy()
-    }
-    override fun onBind(intent: Intent?): IBinder? = null
+   }
+  }catch(_:Exception){}
+  if(selected.isEmpty())selected.add("Xin chào! Rất vui được phục vụ anh chị.")
+  queue.clear();queue.addAll(selected.distinct())
+  updateNotification("Bluetooth đã kết nối – đang phát lời chào")
+  speakNext()
+ }
+ private fun speak(text:String){queue.clear();queue.addLast(text);speakNext()}
+ private fun speakNext(){
+  if(queue.isEmpty()||!ttsReady)return
+  val engine=tts?:return
+  applySpeechSettings(engine);requestAudioFocus()
+  val volume=getSharedPreferences("hieu_chao_xe",MODE_PRIVATE).getFloat("volume",1f).coerceIn(0.1f,1f)
+  val params=android.os.Bundle().apply{putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME,volume)}
+  val result=engine.speak(queue.removeFirst(),TextToSpeech.QUEUE_ADD,params,"hcx-"+System.currentTimeMillis())
+  if(result==TextToSpeech.ERROR)updateNotification("Không phát được âm thanh – kiểm tra TTS")
+  if(queue.isEmpty())updateNotification("Đã gửi thông báo tới hệ thống âm thanh xe")
+ }
+ private fun requestAudioFocus(){
+  val manager=getSystemService(AUDIO_SERVICE) as AudioManager
+  if(Build.VERSION.SDK_INT>=26){
+   val attrs=AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ASSISTANCE_NAVIGATION_GUIDANCE).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build()
+   val req=AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK).setAudioAttributes(attrs).setOnAudioFocusChangeListener{}.build()
+   focusRequest=req;manager.requestAudioFocus(req)
+  }else{
+   @Suppress("DEPRECATION")
+   manager.requestAudioFocus(null,AudioManager.STREAM_MUSIC,AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK)
+  }
+ }
+ private fun applySpeechSettings(engine:TextToSpeech){
+  val p=getSharedPreferences("hieu_chao_xe",MODE_PRIVATE)
+  engine.setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ASSISTANCE_NAVIGATION_GUIDANCE).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build())
+  engine.setLanguage(Locale("vi","VN"));engine.setSpeechRate(p.getFloat("rate",0.95f));engine.setPitch(p.getFloat("pitch",1f))
+  p.getString("voice",null)?.takeIf{it.isNotBlank()}?.let{name->engine.voices?.firstOrNull{it.name==name}?.let{engine.voice=it}}
+ }
+ override fun onInit(status:Int){
+  if(status==TextToSpeech.SUCCESS){ttsReady=true;tts?.let{applySpeechSettings(it)};speakNext()}
+  else updateNotification("Không khởi tạo được giọng đọc – kiểm tra cài đặt TTS")
+ }
+ private fun createChannel(){if(Build.VERSION.SDK_INT>=26)getSystemService(NotificationManager::class.java).createNotificationChannel(NotificationChannel(CHANNEL,"HieuChaoXe",NotificationManager.IMPORTANCE_LOW))}
+ private fun notification(message:String):Notification{
+  val b=if(Build.VERSION.SDK_INT>=26)Notification.Builder(this,CHANNEL)else Notification.Builder(this)
+  return b.setContentTitle("HieuChaoXe").setContentText(message).setSmallIcon(android.R.drawable.ic_dialog_info).build()
+ }
+ private fun updateNotification(message:String){getSystemService(NotificationManager::class.java).notify(7,notification(message))}
+ override fun onDestroy(){
+  handler.removeCallbacksAndMessages(null);tts?.stop();tts?.shutdown()
+  val manager=getSystemService(AUDIO_SERVICE) as AudioManager
+  if(Build.VERSION.SDK_INT>=26)focusRequest?.let{manager.abandonAudioFocusRequest(it)}
+  super.onDestroy()
+ }
+ override fun onBind(intent:Intent?):IBinder?=null
 }
