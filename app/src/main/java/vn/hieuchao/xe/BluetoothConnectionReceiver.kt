@@ -2,6 +2,7 @@ package vn.hieuchao.xe
 
 import android.bluetooth.BluetoothA2dp
 import android.bluetooth.BluetoothDevice
+import android.bluetooth.BluetoothProfile
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -15,7 +16,7 @@ class BluetoothConnectionReceiver : BroadcastReceiver() {
   val connected=when(action){
    BluetoothDevice.ACTION_ACL_CONNECTED->true
    BluetoothDevice.ACTION_ACL_DISCONNECTED->false
-   BluetoothA2dp.ACTION_CONNECTION_STATE_CHANGED->intent.getIntExtra(BluetoothA2dp.EXTRA_STATE,BluetoothA2dp.STATE_DISCONNECTED)==BluetoothA2dp.STATE_CONNECTED
+   BluetoothA2dp.ACTION_CONNECTION_STATE_CHANGED->intent.getIntExtra(BluetoothProfile.EXTRA_STATE,BluetoothProfile.STATE_DISCONNECTED)==BluetoothProfile.STATE_CONNECTED
    else->return
   }
   val was=prefs.getBoolean("vehicle_bluetooth_connected",false)
